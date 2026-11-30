@@ -1,26 +1,35 @@
+
 from libsql_client import create_client
 from app.config import settings
 
 
+# Check database configuration
 if not settings.turso_database_url:
-    raise RuntimeError(
-        "TURSO_DATABASE_URL is missing. "
-        "Configure backend/.env first."
-    )
+    raise RuntimeError("TURSO_DATABASE_URL is missing")
 
 
+# Use HTTP connection
+DATABASE_URL = settings.turso_database_url.replace(
+    "libsql://", "https://"
+)
+
+
+# Database execute function
 async def execute(sql: str, args: list | tuple = ()):
     async with create_client(
-        settings.turso_database_url,
-        auth_token=settings.turso_auth_token or None
+        DATABASE_URL,
+        auth_token=settings.turso_auth_token
     ) as client:
-        result = await client.execute({
-            "sql": sql,
-            "args": list(args)
-        })
+
+        if args:
+            result = await client.execute(sql, list(args))
+        else:
+            result = await client.execute(sql)
+
         return result
 
 
+# Convert database rows to dictionaries
 def rows_as_dicts(result):
     return [
         dict(zip(result.columns, row))
@@ -28,88 +37,86 @@ def rows_as_dicts(result):
     ]
 
 
+# Initialize database tables
 async def init_db():
 
     statements = [
 
-        """
-        CREATE TABLE IF NOT EXISTS users (
+        # Users table
+        """CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'admin',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """,
+            name TEXT,
+            email TEXT UNIQUE,
+            password_hash TEXT,
+            role TEXT DEFAULT 'admin'
+        )""",
 
-        """
-        CREATE TABLE IF NOT EXISTS wedding_settings (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            groom_name TEXT DEFAULT '',
-            bride_name TEXT DEFAULT '',
-            wedding_date TEXT DEFAULT '',
-            wedding_time TEXT DEFAULT '',
-            venue TEXT DEFAULT '',
-            address TEXT DEFAULT '',
-            map_url TEXT DEFAULT '',
-            phone TEXT DEFAULT '',
-            message TEXT DEFAULT '',
-            cover_image TEXT DEFAULT '',
-            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """,
+        # Wedding settings
+        """CREATE TABLE IF NOT EXISTS wedding_settings (
+            id INTEGER PRIMARY KEY,
+            groom_name TEXT,
+            bride_name TEXT,
+            wedding_date TEXT,
+            venue TEXT
+        )""",
 
-        """
-        CREATE TABLE IF NOT EXISTS wedding_events (
+        # Wedding events
+        """CREATE TABLE IF NOT EXISTS wedding_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            event_date TEXT DEFAULT '',
-            event_time TEXT DEFAULT '',
-            location TEXT DEFAULT '',
-            description TEXT DEFAULT '',
-            sort_order INTEGER DEFAULT 0
-        )
-        """,
+            title TEXT,
+            event_date TEXT,
+            event_time TEXT,
+            location TEXT
+        )""",
 
-        """
-        CREATE TABLE IF NOT EXISTS guests (
+        # Guests
+        """CREATE TABLE IF NOT EXISTS guests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            phone TEXT DEFAULT '',
-            email TEXT DEFAULT '',
-            group_name TEXT DEFAULT '',
-            invitation_code TEXT UNIQUE,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """,
+            name TEXT,
+            phone TEXT,
+            email TEXT
+        )""",
 
-        """
-        CREATE TABLE IF NOT EXISTS rsvps (
+        # RSVPs
+        """CREATE TABLE IF NOT EXISTS rsvps (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            guest_name TEXT NOT NULL,
-            phone TEXT DEFAULT '',
-            attendance TEXT NOT NULL,
-            guests_count INTEGER DEFAULT 1,
-            message TEXT DEFAULT '',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """,
+            guest_id INTEGER,
+            status TEXT
+        )""",
 
-        """
-        CREATE TABLE IF NOT EXISTS gallery (
+        # Gallery
+        """CREATE TABLE IF NOT EXISTS gallery (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            image_url TEXT NOT NULL,
-            caption TEXT DEFAULT '',
-            sort_order INTEGER DEFAULT 0,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """
+            image_url TEXT,
+            caption TEXT
+        )"""
     ]
 
+    # Create tables
     for sql in statements:
         await execute(sql)
 
+    # Check existing users columns
+    columns = rows_as_dicts(
+        await execute("PRAGMA table_info(users)")
+    )
+
+    column_names = [
+        column["name"] for column in columns
+    ]
+
+    # Migrate old password column
+    if "password_hash" not in column_names:
+        await execute(
+            "ALTER TABLE users ADD COLUMN password_hash TEXT"
+        )
+
+        if "password" in column_names:
+            await execute(
+                "UPDATE users SET password_hash = password"
+            )
+
+    # Insert default wedding settings
     await execute(
         "INSERT OR IGNORE INTO wedding_settings (id) VALUES (1)"
     )
