@@ -3,33 +3,24 @@ from libsql_client import create_client
 from app.config import settings
 
 
-# Check database configuration
 if not settings.turso_database_url:
     raise RuntimeError("TURSO_DATABASE_URL is missing")
 
-
-# Use HTTP connection
 DATABASE_URL = settings.turso_database_url.replace(
     "libsql://", "https://"
 )
 
 
-# Database execute function
 async def execute(sql: str, args: list | tuple = ()):
     async with create_client(
         DATABASE_URL,
         auth_token=settings.turso_auth_token
     ) as client:
-
         if args:
-            result = await client.execute(sql, list(args))
-        else:
-            result = await client.execute(sql)
-
-        return result
+            return await client.execute(sql, list(args))
+        return await client.execute(sql)
 
 
-# Convert database rows to dictionaries
 def rows_as_dicts(result):
     return [
         dict(zip(result.columns, row))
@@ -37,86 +28,224 @@ def rows_as_dicts(result):
     ]
 
 
-# Initialize database tables
+async def add_column_if_missing(table, column, definition):
+    result = await execute(f"PRAGMA table_info({table})")
+    existing = [row["name"] for row in rows_as_dicts(result)]
+
+    if column not in existing:
+        await execute(
+            f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
+        )
+
+
 async def init_db():
 
+    # Core tables
     statements = [
-
-        # Users table
-        """CREATE TABLE IF NOT EXISTS users (
+        """
+        CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT,
             email TEXT UNIQUE,
             password_hash TEXT,
             role TEXT DEFAULT 'admin'
-        )""",
+        )
+        """,
 
-        # Wedding settings
-        """CREATE TABLE IF NOT EXISTS wedding_settings (
+        """
+        CREATE TABLE IF NOT EXISTS wedding_settings (
             id INTEGER PRIMARY KEY,
             groom_name TEXT,
             bride_name TEXT,
             wedding_date TEXT,
             venue TEXT
-        )""",
+        )
+        """,
 
-        # Wedding events
-        """CREATE TABLE IF NOT EXISTS wedding_events (
+        """
+        CREATE TABLE IF NOT EXISTS wedding_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT,
             event_date TEXT,
             event_time TEXT,
             location TEXT
-        )""",
+        )
+        """,
 
-        # Guests
-        """CREATE TABLE IF NOT EXISTS guests (
+        """
+        CREATE TABLE IF NOT EXISTS guests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT,
             phone TEXT,
             email TEXT
-        )""",
+        )
+        """,
 
-        # RSVPs
-        """CREATE TABLE IF NOT EXISTS rsvps (
+        """
+        CREATE TABLE IF NOT EXISTS rsvps (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             guest_id INTEGER,
             status TEXT
-        )""",
+        )
+        """,
 
-        # Gallery
-        """CREATE TABLE IF NOT EXISTS gallery (
+        """
+        CREATE TABLE IF NOT EXISTS gallery (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             image_url TEXT,
             caption TEXT
-        )"""
+        )
+        """,
+
+        # New multi-wedding projects table
+        """
+        CREATE TABLE IF NOT EXISTS weddings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            groom_name TEXT NOT NULL,
+            bride_name TEXT NOT NULL,
+            slug TEXT NOT NULL UNIQUE,
+            wedding_date TEXT DEFAULT '',
+            wedding_time TEXT DEFAULT '',
+            venue TEXT DEFAULT '',
+            address TEXT DEFAULT '',
+            design TEXT DEFAULT 'khmer',
+            status TEXT DEFAULT 'draft',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
     ]
 
-    # Create tables
     for sql in statements:
         await execute(sql)
 
-    # Check existing users columns
-    columns = rows_as_dicts(
+    # Migrate old users table
+    await add_column_if_missing(
+        "users", "password_hash", "TEXT"
+    )
+
+    user_columns = rows_as_dicts(
         await execute("PRAGMA table_info(users)")
     )
+    user_names = [c["name"] for c in user_columns]
 
-    column_names = [
-        column["name"] for column in columns
-    ]
+    if "password" in user_names:
+        await execute("""
+            UPDATE users
+            SET password_hash = password
+            WHERE password_hash IS NULL
+        """)
 
-    # Migrate old password column
-    if "password_hash" not in column_names:
-        await execute(
-            "ALTER TABLE users ADD COLUMN password_hash TEXT"
-        )
+    # Add fields needed by the new system
+    migrations = {
+        "wedding_settings": [
+            ("wedding_id", "INTEGER"),
+            ("wedding_time", "TEXT DEFAULT ''"),
+            ("address", "TEXT DEFAULT ''"),
+            ("map_url", "TEXT DEFAULT ''"),
+            ("phone", "TEXT DEFAULT ''"),
+            ("message", "TEXT DEFAULT ''"),
+            ("cover_image", "TEXT DEFAULT ''"),
+            ("music_url", "TEXT DEFAULT ''"),
+            ("video_url", "TEXT DEFAULT ''"),
+            ("updated_at", "TEXT")
+        ],
+        "wedding_events": [
+            ("wedding_id", "INTEGER"),
+            ("description", "TEXT DEFAULT ''"),
+            ("sort_order", "INTEGER DEFAULT 0")
+        ],
+        "guests": [
+            ("wedding_id", "INTEGER"),
+            ("group_name", "TEXT DEFAULT ''"),
+            ("invitation_code", "TEXT")
+        ],
+        "rsvps": [
+            ("wedding_id", "INTEGER"),
+            ("guest_name", "TEXT DEFAULT ''"),
+            ("phone", "TEXT DEFAULT ''"),
+            ("attendance", "TEXT DEFAULT ''"),
+            ("guests_count", "INTEGER DEFAULT 1"),
+            ("message", "TEXT DEFAULT ''")
+        ],
+        "gallery": [
+            ("wedding_id", "INTEGER"),
+            ("sort_order", "INTEGER DEFAULT 0")
+        ]
+    }
 
-        if "password" in column_names:
-            await execute(
-                "UPDATE users SET password_hash = password"
+    for table, columns in migrations.items():
+        for column, definition in columns:
+            await add_column_if_missing(
+                table, column, definition
             )
 
-    # Insert default wedding settings
-    await execute(
-        "INSERT OR IGNORE INTO wedding_settings (id) VALUES (1)"
+    # Create the original wedding project from old settings
+    old_settings = rows_as_dicts(
+        await execute(
+            "SELECT * FROM wedding_settings WHERE id = 1"
+        )
     )
+
+    if old_settings:
+        old = old_settings[0]
+
+        existing_legacy = rows_as_dicts(
+            await execute(
+                "SELECT id FROM weddings WHERE slug = ?",
+                ["legacy-wedding"]
+            )
+        )
+
+        if not existing_legacy:
+            await execute(
+                """
+                INSERT INTO weddings (
+                    groom_name,
+                    bride_name,
+                    slug,
+                    wedding_date,
+                    venue,
+                    status
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    old.get("groom_name") or "Groom",
+                    old.get("bride_name") or "Bride",
+                    "legacy-wedding",
+                    old.get("wedding_date") or "",
+                    old.get("venue") or "",
+                    "published"
+                ]
+            )
+
+        legacy = rows_as_dicts(
+            await execute(
+                "SELECT id FROM weddings WHERE slug = ?",
+                ["legacy-wedding"]
+            )
+        )
+
+        legacy_id = legacy[0]["id"]
+
+        # Connect old data to the original project
+        await execute(
+            """
+            UPDATE wedding_settings
+            SET wedding_id = ?
+            WHERE id = 1 AND wedding_id IS NULL
+            """,
+            [legacy_id]
+        )
+
+        for table in ["wedding_events", "guests", "rsvps", "gallery"]:
+            await execute(
+                f"""
+                UPDATE {table}
+                SET wedding_id = ?
+                WHERE wedding_id IS NULL
+                """,
+                [legacy_id]
+            )
+
+    print("Database migration completed.")

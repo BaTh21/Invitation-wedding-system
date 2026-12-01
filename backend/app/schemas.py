@@ -57,3 +57,45 @@ class GalleryInput(BaseModel):
     image_url: str
     caption: str = ""
     sort_order: int = 0
+    
+
+
+
+class WeddingProjectCreate(BaseModel):
+    groom_name: str = Field(min_length=1, max_length=150)
+    bride_name: str = Field(min_length=1, max_length=150)
+
+    wedding_date: Optional[str] = None
+    wedding_time: Optional[str] = None
+    venue: Optional[str] = None
+    address: Optional[str] = None
+
+    map_url: Optional[str] = None
+    phone: Optional[str] = None
+    message: Optional[str] = None
+    cover_image: Optional[str] = None
+    music_url: Optional[str] = None
+    video_url: Optional[str] = None
+
+    design: str = "khmer"
+    status: str = "draft"
+
+
+class WeddingProjectUpdate(BaseModel):
+    groom_name: Optional[str] = None
+    bride_name: Optional[str] = None
+
+    wedding_date: Optional[str] = None
+    wedding_time: Optional[str] = None
+    venue: Optional[str] = None
+    address: Optional[str] = None
+
+    map_url: Optional[str] = None
+    phone: Optional[str] = None
+    message: Optional[str] = None
+    cover_image: Optional[str] = None
+    music_url: Optional[str] = None
+    video_url: Optional[str] = None
+
+    design: Optional[str] = None
+    status: Optional[str] = None
