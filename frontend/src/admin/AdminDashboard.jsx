@@ -26,6 +26,8 @@ import {
     Dashboard,
     Error,
     Celebration,
+    Add,
+    Edit,
 } from "@mui/icons-material";
 
 import { useNavigate } from "react-router-dom";
@@ -81,15 +83,11 @@ export default function AdminDashboard() {
 
         try {
             const response = await api.get("/admin/stats");
-
             setStats(response.data);
         } catch (err) {
             console.error("Dashboard API Error:", err);
-            console.error("Status:", err.response?.status);
-            console.error("Response:", err.response?.data);
 
             const status = err.response?.status;
-
             setErrorStatus(status);
 
             if (status === 401 || status === 403) {
@@ -118,6 +116,14 @@ export default function AdminDashboard() {
         navigate("/admin/login", { replace: true });
     };
 
+    const handleProjects = () => {
+        navigate("/admin/projects");
+    };
+
+    const handleCreateProject = () => {
+        navigate("/admin/projects/create");
+    };
+
     return (
         <Box
             sx={{
@@ -138,7 +144,12 @@ export default function AdminDashboard() {
                 }}
             >
                 <Box>
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        flexWrap="wrap"
+                    >
                         <Dashboard sx={{ color: "#a67c45", fontSize: 34 }} />
 
                         <Typography
@@ -148,18 +159,6 @@ export default function AdminDashboard() {
                         >
                             Admin Dashboard
                         </Typography>
-
-                        <Button
-                            variant="contained"
-                            startIcon={<Celebration />}
-                            onClick={() => navigate("/admin/projects")}
-                            sx={{
-                                bgcolor: "#a67c45",
-                                "&:hover": { bgcolor: "#896338" },
-                            }}
-                        >
-                            Wedding Projects
-                        </Button>
                     </Stack>
 
                     <Typography color="text.secondary" mt={1}>
@@ -200,7 +199,87 @@ export default function AdminDashboard() {
 
             <Divider sx={{ mb: 4, borderColor: "#e4d5c0" }} />
 
-            {/* Error message */}
+            {/* Wedding Project Management */}
+            <Card
+                elevation={0}
+                sx={{
+                    mb: 4,
+                    borderRadius: 3,
+                    border: "1px solid #eadcc8",
+                    background: "#fff",
+                }}
+            >
+                <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+                    <Stack
+                        direction={{ xs: "column", md: "row" }}
+                        justifyContent="space-between"
+                        alignItems={{ xs: "flex-start", md: "center" }}
+                        spacing={2}
+                    >
+                        <Box>
+                            <Stack direction="row" spacing={1} alignItems="center">
+                                <Celebration sx={{ color: "#a67c45", fontSize: 30 }} />
+
+                                <Typography
+                                    variant="h5"
+                                    fontWeight="bold"
+                                    color="#6d343b"
+                                >
+                                    Wedding Project Management
+                                </Typography>
+                            </Stack>
+
+                            <Typography color="text.secondary" mt={1}>
+                                Create, manage and edit your wedding invitation projects.
+                            </Typography>
+                        </Box>
+
+                        <Stack
+                            direction={{ xs: "column", sm: "row" }}
+                            spacing={1.5}
+                            width={{ xs: "100%", md: "auto" }}
+                        >
+                            <Button
+                                fullWidth
+                                variant="outlined"
+                                startIcon={<Edit />}
+                                onClick={handleProjects}
+                                sx={{
+                                    borderColor: "#a67c45",
+                                    color: "#8b5e3c",
+                                    px: 3,
+                                    py: 1.2,
+                                    "&:hover": {
+                                        borderColor: "#896338",
+                                        bgcolor: "#faf5ed",
+                                    },
+                                }}
+                            >
+                                Edit Wedding Project
+                            </Button>
+
+                            <Button
+                                fullWidth
+                                variant="contained"
+                                startIcon={<Add />}
+                                onClick={handleCreateProject}
+                                sx={{
+                                    bgcolor: "#a67c45",
+                                    px: 3,
+                                    py: 1.2,
+                                    "&:hover": {
+                                        bgcolor: "#896338",
+                                    },
+                                }}
+                            >
+                                Create Wedding Project
+                            </Button>
+                        </Stack>
+                    </Stack>
+                </CardContent>
+            </Card>
+
+            {/* Error */}
             {error && (
                 <Alert
                     severity="error"
@@ -342,10 +421,7 @@ export default function AdminDashboard() {
                     Khmer Wedding Management System
                 </Typography>
 
-                <Typography
-                    variant="caption"
-                    color="#a67c45"
-                >
+                <Typography variant="caption" color="#a67c45">
                     Traditional Khmer Elegance
                 </Typography>
             </Box>

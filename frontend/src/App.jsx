@@ -14,7 +14,7 @@ import AdminLogin from "./admin/AdminLogin";
 import AdminDashboard from "./admin/AdminDashboard";
 import Projects from "./admin/Projects";
 import CreateWeddingProject from "./admin/CreateProject";
-
+import EditWeddingProject from "./admin/EditWeddingProject";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 export default function App() {
@@ -43,6 +43,11 @@ export default function App() {
           <Route
             path="/admin/projects/create"
             element={<CreateWeddingProject />}
+          />
+
+          <Route
+            path="/admin/projects/:id/edit"
+            element={<EditWeddingProject />}
           />
         </Route>
 

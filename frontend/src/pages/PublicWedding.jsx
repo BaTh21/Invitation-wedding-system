@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState } from "react";
+
 import {
   Box,
   CircularProgress,
@@ -7,34 +8,64 @@ import {
   Alert,
   Button,
 } from "@mui/material";
-import { useParams, Link as RouterLink } from "react-router-dom";
+
+import {
+  useParams,
+  Link as RouterLink,
+} from "react-router-dom";
 
 import api from "../api";
 import KhmerRoyalLuxury from "../templates/KhmerRoyalLuxury";
+
+// =========================================================
+// DEFAULT DESIGN SETTINGS
+// =========================================================
+
+const DEFAULT_DESIGN = {
+  background_color: "#21121F",
+  text_color: "#F5F0E6",
+  accent_color: "#D4AF37",
+  border_color: "#C5A880",
+  card_background_color: "#392635",
+
+  overlay_color: "#190D18",
+  overlay_opacity: 0.55,
+
+  background_position: "center center",
+  background_size: "cover",
+};
+
+// =========================================================
+// BUILD WEDDING DATETIME
+// =========================================================
 
 function buildWeddingDateTime(date, time) {
   if (!date) return "";
 
   const dateValue = String(date).trim();
 
-  // If the backend already returns a full ISO datetime.
   if (dateValue.includes("T")) {
     return dateValue;
   }
 
   const timeValue = String(time || "17:00").trim();
 
-  // Cambodia timezone: UTC+7.
-  const normalizedTime =
-    /^\d{2}:\d{2}$/.test(timeValue)
-      ? `${timeValue}:00`
-      : timeValue;
+  const normalizedTime = /^\d{2}:\d{2}$/.test(timeValue)
+    ? `${timeValue}:00`
+    : timeValue;
 
   return `${dateValue}T${normalizedTime}+07:00`;
 }
 
+// =========================================================
+// NORMALIZE GALLERY
+// =========================================================
+
 function normalizeGallery(data, settings) {
-  if (Array.isArray(data.gallery)) {
+  if (
+    Array.isArray(data.gallery) &&
+    data.gallery.length > 0
+  ) {
     return data.gallery;
   }
 
@@ -45,61 +76,194 @@ function normalizeGallery(data, settings) {
   return [];
 }
 
-function normalizeProject(data) {
+// =========================================================
+// NORMALIZE PROJECT
+// =========================================================
+
+function normalizeProject(responseData) {
+  // Support both direct project response and wrapped response.
+  const data =
+    responseData?.project &&
+    typeof responseData.project === "object"
+      ? responseData.project
+      : responseData || {};
+
+  // Settings may be returned as object or array.
   const settings = Array.isArray(data.settings)
     ? data.settings[0] || {}
     : data.settings || {};
 
-  const project = {
-    ...data,
+  // Merge root project and settings.
+  const merged = {
     ...settings,
+    ...data,
+  };
 
-    // Keep project identity from the main project record.
+  const project = {
+    ...merged,
+
+    // =====================================================
+    // PROJECT IDENTITY
+    // =====================================================
+
     id: data.id,
     slug: data.slug,
     status: data.status,
     design: data.design || "khmer",
 
-    // Wedding information.
+    // =====================================================
+    // COUPLE INFORMATION
+    // =====================================================
+
     groom_name:
-      data.groom_name ?? settings.groom_name ?? "",
+      data.groom_name ??
+      settings.groom_name ??
+      "",
 
     bride_name:
-      data.bride_name ?? settings.bride_name ?? "",
+      data.bride_name ??
+      settings.bride_name ??
+      "",
+
+    // =====================================================
+    // WEDDING INFORMATION
+    // =====================================================
 
     wedding_date:
-      data.wedding_date ?? settings.wedding_date ?? "",
+      data.wedding_date ??
+      settings.wedding_date ??
+      "",
 
     wedding_time:
-      data.wedding_time ?? settings.wedding_time ?? "17:00",
+      data.wedding_time ??
+      settings.wedding_time ??
+      "17:00",
 
     venue:
-      data.venue ?? settings.venue ?? "",
+      data.venue ??
+      settings.venue ??
+      "",
 
     address:
-      data.address ?? settings.address ?? "",
+      data.address ??
+      settings.address ??
+      "",
 
-    // Settings.
     map_url:
-      settings.map_url ?? data.map_url ?? "",
+      settings.map_url ??
+      data.map_url ??
+      "",
 
     phone:
-      settings.phone ?? data.phone ?? "",
+      settings.phone ??
+      data.phone ??
+      "",
 
     message:
-      settings.message ?? data.message ?? "",
+      settings.message ??
+      data.message ??
+      "",
+
+    // =====================================================
+    // IMAGES
+    // =====================================================
 
     cover_image:
-      settings.cover_image ?? data.cover_image ?? "",
+      settings.cover_image ??
+      data.cover_image ??
+      "",
 
-    music_url:
-      settings.music_url ?? data.music_url ?? "",
+    background_image:
+      settings.background_image ??
+      data.background_image ??
+      "",
 
-    video_url:
-      settings.video_url ?? data.video_url ?? "",
+    // =====================================================
+    // BACKGROUND COLOR
+    // =====================================================
+
+    background_color:
+      settings.background_color ??
+      data.background_color ??
+      DEFAULT_DESIGN.background_color,
+
+    // =====================================================
+    // DESIGN COLORS
+    // =====================================================
+
+    text_color:
+      settings.text_color ??
+      data.text_color ??
+      DEFAULT_DESIGN.text_color,
+
+    accent_color:
+      settings.accent_color ??
+      data.accent_color ??
+      DEFAULT_DESIGN.accent_color,
+
+    border_color:
+      settings.border_color ??
+      data.border_color ??
+      DEFAULT_DESIGN.border_color,
+
+    card_background_color:
+      settings.card_background_color ??
+      data.card_background_color ??
+      DEFAULT_DESIGN.card_background_color,
+
+    // =====================================================
+    // OVERLAY SETTINGS
+    // =====================================================
+
+    overlay_color:
+      settings.overlay_color ??
+      data.overlay_color ??
+      DEFAULT_DESIGN.overlay_color,
+
+    overlay_opacity: Number(
+      settings.overlay_opacity ??
+      data.overlay_opacity ??
+      DEFAULT_DESIGN.overlay_opacity
+    ),
+
+    // =====================================================
+    // BACKGROUND IMAGE DISPLAY
+    // =====================================================
+
+    background_position:
+      settings.background_position ??
+      data.background_position ??
+      DEFAULT_DESIGN.background_position,
+
+    background_size:
+      settings.background_size ??
+      data.background_size ??
+      DEFAULT_DESIGN.background_size,
+
+    // =====================================================
+    // GALLERY
+    // =====================================================
 
     gallery: normalizeGallery(data, settings),
+
+    // =====================================================
+    // MUSIC AND VIDEO
+    // =====================================================
+
+    music_url:
+      settings.music_url ??
+      data.music_url ??
+      "",
+
+    video_url:
+      settings.video_url ??
+      data.video_url ??
+      "",
   };
+
+  // =====================================================
+  // WEDDING DATETIME
+  // =====================================================
 
   project.wedding_datetime = buildWeddingDateTime(
     project.wedding_date,
@@ -109,12 +273,20 @@ function normalizeProject(data) {
   return project;
 }
 
+// =========================================================
+// PUBLIC WEDDING PAGE
+// =========================================================
+
 export default function PublicWedding() {
   const { slug } = useParams();
 
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // =======================================================
+  // FETCH PUBLIC WEDDING
+  // =======================================================
 
   useEffect(() => {
     let active = true;
@@ -134,29 +306,43 @@ export default function PublicWedding() {
         const data = response.data;
 
         if (!data || typeof data !== "object") {
-          throw new Error("Invalid wedding project response.");
+          throw new Error(
+            "Invalid wedding project response."
+          );
         }
 
         const normalizedProject = normalizeProject(data);
 
         if (!normalizedProject.slug) {
-          throw new Error("Wedding project slug is missing.");
+          throw new Error(
+            "Wedding project slug is missing."
+          );
         }
 
-        if (normalizedProject.status !== "published") {
-          setError("This wedding invitation is not published yet.");
+        if (
+          String(normalizedProject.status).toLowerCase() !==
+          "published"
+        ) {
+          setError(
+            "This wedding invitation is not published yet."
+          );
           return;
         }
 
         setProject(normalizedProject);
       } catch (err) {
-        console.error("Public Wedding Error:", err);
+        console.error(
+          "Public Wedding Error:",
+          err
+        );
 
         if (active) {
           const statusCode = err.response?.status;
 
           if (statusCode === 404) {
-            setError("Wedding invitation not found or not published.");
+            setError(
+              "Wedding invitation not found or not published."
+            );
           } else {
             setError(
               err.response?.data?.detail ||
@@ -175,7 +361,9 @@ export default function PublicWedding() {
     if (slug) {
       fetchWedding();
     } else {
-      setError("Wedding invitation URL is invalid.");
+      setError(
+        "Wedding invitation URL is invalid."
+      );
       setLoading(false);
     }
 
@@ -184,7 +372,10 @@ export default function PublicWedding() {
     };
   }, [slug]);
 
-  // Loading state
+  // =======================================================
+  // LOADING SCREEN
+  // =======================================================
+
   if (loading) {
     return (
       <Box
@@ -195,14 +386,18 @@ export default function PublicWedding() {
           justifyContent: "center",
           alignItems: "center",
           gap: 2,
-          bgcolor: "#21121f",
+          bgcolor: DEFAULT_DESIGN.background_color,
         }}
       >
-        <CircularProgress sx={{ color: "#C5A880" }} />
+        <CircularProgress
+          sx={{
+            color: DEFAULT_DESIGN.accent_color,
+          }}
+        />
 
         <Typography
           sx={{
-            color: "#F2D99D",
+            color: DEFAULT_DESIGN.text_color,
             fontFamily: '"Battambang", sans-serif',
           }}
         >
@@ -212,7 +407,10 @@ export default function PublicWedding() {
     );
   }
 
-  // Error state
+  // =======================================================
+  // ERROR SCREEN
+  // =======================================================
+
   if (error || !project) {
     return (
       <Box
@@ -222,7 +420,7 @@ export default function PublicWedding() {
           flexDirection: "column",
           justifyContent: "center",
           alignItems: "center",
-          bgcolor: "#21121f",
+          bgcolor: DEFAULT_DESIGN.background_color,
           p: 3,
           gap: 2,
         }}
@@ -242,10 +440,11 @@ export default function PublicWedding() {
           to="/"
           variant="outlined"
           sx={{
-            color: "#C5A880",
-            borderColor: "#C5A880",
+            color: DEFAULT_DESIGN.accent_color,
+            borderColor: DEFAULT_DESIGN.accent_color,
+
             "&:hover": {
-              borderColor: "#F2D99D",
+              borderColor: DEFAULT_DESIGN.text_color,
               bgcolor: "rgba(197,168,128,.08)",
             },
           }}
@@ -256,6 +455,13 @@ export default function PublicWedding() {
     );
   }
 
-  // Render selected invitation template.
-  return <KhmerRoyalLuxury project={project} />;
+  // =======================================================
+  // RENDER PUBLIC INVITATION
+  // =======================================================
+
+  return (
+    <KhmerRoyalLuxury
+      project={project}
+    />
+  );
 }
