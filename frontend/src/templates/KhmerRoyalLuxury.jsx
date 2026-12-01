@@ -42,8 +42,6 @@ const DEFAULT_DESIGN = {
   background_size: "cover",
 };
 
-const DEFAULT_BACKGROUND = DEFAULT_DESIGN.background_color;
-
 const hexToRgba = (hex, opacity = 1) => {
   const normalized = String(hex || "#190D18").replace("#", "");
 
@@ -60,6 +58,14 @@ const hexToRgba = (hex, opacity = 1) => {
   return `rgba(${red},${green},${blue},${opacity})`;
 };
 
+const getDesignColor = (value, fallback) => {
+  const color = String(value || "").trim();
+
+  return /^#[0-9a-fA-F]{6}$/.test(color)
+    ? color
+    : fallback;
+};
+
 const getSafeOpacity = (value) => {
   const opacity = Number(value);
 
@@ -74,46 +80,47 @@ const getSafeOpacity = (value) => {
 // KHMER ROYAL LUXURY THEME
 // ======================================================
 
-const theme = createTheme({
-  palette: {
-    primary: {
-      main: "#D4AF37",
-    },
-    secondary: {
-      main: "#C5A880",
-    },
-    background: {
-      default: DEFAULT_BACKGROUND,
-      paper: "#392635",
-    },
-    text: {
-      primary: "#F5F0E6",
-      secondary: "#E8D8BD",
-    },
-  },
-
-  typography: {
-    fontFamily: '"Battambang", sans-serif',
-
-    h1: {
-      fontFamily: '"Moul", serif',
+const createWeddingTheme = (design) =>
+  createTheme({
+    palette: {
+      primary: {
+        main: design.accentColor,
+      },
+      secondary: {
+        main: design.borderColor,
+      },
+      background: {
+        default: design.backgroundColor,
+        paper: design.cardBackgroundColor,
+      },
+      text: {
+        primary: design.textColor,
+        secondary: design.borderColor,
+      },
     },
 
-    h2: {
-      fontFamily: '"Moul", serif',
-    },
+    typography: {
+      fontFamily: '"Battambang", sans-serif',
 
-    h3: {
-      fontFamily: '"Playfair Display", serif',
-      fontStyle: "italic",
-    },
+      h1: {
+        fontFamily: '"Moul", serif',
+      },
 
-    body1: {
-      fontWeight: 300,
-      lineHeight: 1.8,
+      h2: {
+        fontFamily: '"Moul", serif',
+      },
+
+      h3: {
+        fontFamily: '"Playfair Display", serif',
+        fontStyle: "italic",
+      },
+
+      body1: {
+        fontWeight: 300,
+        lineHeight: 1.8,
+      },
     },
-  },
-});
+  });
 
 // ======================================================
 // KHMER DATE HELPERS
@@ -265,7 +272,7 @@ const KhmerLotus = ({ size = 70, glow = false }) => (
     style={
       glow
         ? {
-            filter: "drop-shadow(0 0 12px rgba(197,168,128,0.6))",
+            filter: "drop-shadow(0 0 12px var(--wedding-accent-soft, rgba(197,168,128,.6)))",
           }
         : {}
     }
@@ -277,12 +284,12 @@ const KhmerLotus = ({ size = 70, glow = false }) => (
     >
       <path
         d="M50 85 Q15 65 10 40 Q40 45 50 85Z"
-        fill="#8B6A83"
+        fill="var(--wedding-lotus-secondary, #8B6A83)"
       />
 
       <path
         d="M50 85 Q85 65 90 40 Q60 45 50 85Z"
-        fill="#8B6A83"
+        fill="var(--wedding-lotus-secondary, #8B6A83)"
       />
 
       <path
@@ -297,7 +304,7 @@ const KhmerLotus = ({ size = 70, glow = false }) => (
 
       <path
         d="M50 80 Q30 35 50 10 Q70 35 50 80Z"
-        fill="#E5C99A"
+        fill="var(--wedding-lotus-light, #E5C99A)"
       />
 
       <path d="M50 80 Q40 50 50 10 M50 80 Q60 50 50 10" />
@@ -335,19 +342,12 @@ const AngkorWatArt = ({
       ))}
 
       <path d="M145 125 V82 H275 V125 M132 82 H288 V76 H132 Z M158 76 V68 H262 V76 M170 68 V61 H250 V68" />
-
       <path d="M193 61 C190 49 193 39 210 14 C227 39 230 49 227 61 Z" />
-
       <path d="M199 48 Q210 39 221 48 M202 39 Q210 32 218 39 M206 28 Q210 24 214 28" />
-
       <path d="M145 76 C143 65 146 57 160 37 C174 57 177 65 175 76 Z M151 63 Q160 55 169 63" />
-
       <path d="M245 76 C243 65 246 57 260 37 C274 57 277 65 275 76 Z M251 63 Q260 55 269 63" />
-
       <path d="M93 91 C91 81 94 74 106 57 C118 74 121 81 119 91 Z M301 91 C299 81 302 74 314 57 C326 74 329 81 327 91 Z" />
-
       <path d="M195 125 V94 Q210 76 225 94 V125 M201 125 V97 Q210 86 219 97 V125" />
-
       <path d="M180 88 H240 M185 83 H235 M80 139 Q92 132 104 139 Q116 146 128 139 M292 139 Q304 132 316 139 Q328 146 340 139" />
     </g>
 
@@ -403,11 +403,11 @@ const KhmerPatternBackground = () => (
       opacity: 0.42,
 
       backgroundImage: `
-        radial-gradient(ellipse at 50% 10%, rgba(225,184,112,.18), transparent 34%),
-        radial-gradient(ellipse at 50% 90%, rgba(225,184,112,.10), transparent 38%),
-        repeating-linear-gradient(45deg, transparent 0 30px, rgba(220,180,111,.055) 31px 32px, transparent 33px 62px),
-        repeating-linear-gradient(-45deg, transparent 0 30px, rgba(220,180,111,.045) 31px 32px, transparent 33px 62px),
-        repeating-radial-gradient(ellipse at 50% 50%, transparent 0 34px, rgba(220,180,111,.035) 35px 36px, transparent 37px 70px)
+        radial-gradient(ellipse at 50% 10%, var(--wedding-pattern-light, rgba(225,184,112,.18)), transparent 34%),
+        radial-gradient(ellipse at 50% 90%, var(--wedding-pattern-soft, rgba(225,184,112,.10)), transparent 38%),
+        repeating-linear-gradient(45deg, transparent 0 30px, var(--wedding-pattern-line, rgba(220,180,111,.055)) 31px 32px, transparent 33px 62px),
+        repeating-linear-gradient(-45deg, transparent 0 30px, var(--wedding-pattern-line-soft, rgba(220,180,111,.045)) 31px 32px, transparent 33px 62px),
+        repeating-radial-gradient(ellipse at 50% 50%, transparent 0 34px, var(--wedding-pattern-ring, rgba(220,180,111,.035)) 35px 36px, transparent 37px 70px)
       `,
 
       backgroundSize:
@@ -419,7 +419,7 @@ const KhmerPatternBackground = () => (
         inset: 0,
 
         background:
-          "linear-gradient(90deg,rgba(8,5,10,.30),transparent 18%,transparent 82%,rgba(8,5,10,.30))",
+          "linear-gradient(90deg,var(--wedding-edge-shadow, rgba(8,5,10,.30)),transparent 18%,transparent 82%,var(--wedding-edge-shadow, rgba(8,5,10,.30))",
       },
     }}
   />
@@ -454,15 +454,13 @@ const KhmerArtFrame = () => {
             offset="0"
             stopColor="var(--wedding-accent-color, #D4AF37)"
           />
-
           <stop
             offset=".48"
-            stopColor="#D5AD68"
+            stopColor="var(--wedding-gold-light, #D5AD68)"
           />
-
           <stop
             offset="1"
-            stopColor="#9C7040"
+            stopColor="var(--wedding-gold-dark, #9C7040)"
           />
         </linearGradient>
       </defs>
@@ -540,7 +538,7 @@ const KhmerArtFrame = () => {
           "1px solid var(--wedding-border-color, #C5A880)",
 
         boxShadow:
-          "inset 0 0 0 3px rgba(222,184,116,.10), inset 0 0 28px rgba(222,184,116,.06), 0 0 16px rgba(0,0,0,.18)",
+          "inset 0 0 0 3px var(--wedding-frame-inner, rgba(222,184,116,.10)), inset 0 0 28px var(--wedding-frame-glow, rgba(222,184,116,.06)), 0 0 16px rgba(0,0,0,.18)",
 
         "&::before": {
           content: '""',
@@ -555,7 +553,8 @@ const KhmerArtFrame = () => {
           content: '""',
           position: "absolute",
           inset: 11,
-          border: "1px solid rgba(222,184,116,.16)",
+          border:
+            "1px solid var(--wedding-frame-inner, rgba(222,184,116,.16))",
         },
       }}
     >
@@ -674,6 +673,7 @@ const WeddingVideoBackground = ({
   videoUrl,
   overlayColor,
   overlayOpacity,
+  videoOpacity = 0.2,
 }) => (
   <Box
     sx={{
@@ -698,7 +698,7 @@ const WeddingVideoBackground = ({
           width: "100%",
           height: "100%",
           objectFit: "cover",
-          opacity: 0.2,
+          opacity: getSafeOpacity(videoOpacity),
         }}
       >
         <source src={videoUrl} type="video/mp4" />
@@ -799,7 +799,7 @@ const WeddingMusicPlayer = ({ musicUrl }) => {
           "1px solid var(--wedding-border-color, #C5A880)",
 
         borderRadius: 50,
-        background: "rgba(33,23,37,.94)",
+        background: "var(--wedding-player-background, rgba(33,23,37,.94))",
         backdropFilter: "blur(15px)",
         boxShadow: "0 5px 25px rgba(0,0,0,.4)",
       }}
@@ -824,7 +824,7 @@ const WeddingMusicPlayer = ({ musicUrl }) => {
           height: 42,
           p: 0,
           borderRadius: "50%",
-          color: "#F2D99D",
+          color: "var(--wedding-text-color, #F2D99D)",
           border:
             "1px solid var(--wedding-border-color, #C5A880)",
         }}
@@ -835,7 +835,7 @@ const WeddingMusicPlayer = ({ musicUrl }) => {
       <Box sx={{ width: { xs: 78, sm: 105 } }}>
         <Typography
           sx={{
-            color: "#F2D99D",
+            color: "var(--wedding-text-color, #F2D99D)",
             fontSize: ".62rem",
             letterSpacing: 1,
             mb: 0.2,
@@ -853,7 +853,7 @@ const WeddingMusicPlayer = ({ musicUrl }) => {
         >
           <VolumeUp
             sx={{
-              color: "#C5A880",
+              color: "var(--wedding-border-color, #C5A880)",
               fontSize: 16,
             }}
           />
@@ -867,7 +867,7 @@ const WeddingMusicPlayer = ({ musicUrl }) => {
             onChange={(_, value) => setVolume(value)}
             aria-label="Music volume"
             sx={{
-              color: "#D9B875",
+              color: "var(--wedding-accent-color, #D9B875)",
               py: 0,
 
               "& .MuiSlider-thumb": {
@@ -940,22 +940,22 @@ const Curtain = () => {
     repeating-linear-gradient(
       ${reverse ? "45deg" : "135deg"},
       transparent 0 22px,
-      rgba(242,217,157,.12) 23px 25px,
+      var(--wedding-curtain-pattern, rgba(242,217,157,.12)) 23px 25px,
       transparent 26px 46px
     ),
     repeating-linear-gradient(
       90deg,
-      rgba(255,226,177,.13) 0,
+      var(--wedding-curtain-highlight, rgba(255,226,177,.13)) 0,
       rgba(255,226,177,.02) 10px,
       rgba(31,15,27,.28) 22px,
-      rgba(255,226,177,.08) 34px
+      var(--wedding-curtain-soft, rgba(255,226,177,.08)) 34px
     ),
     linear-gradient(
       ${reverse ? "255deg" : "105deg"},
-      #281A25 0%,
-      #65445D 24%,
-      #493044 58%,
-      #211725 100%
+      var(--wedding-curtain-dark, #281A25) 0%,
+      var(--wedding-curtain-main, #65445D) 24%,
+      var(--wedding-curtain-mid, #493044) 58%,
+      var(--wedding-curtain-deep, #211725) 100%
     )
   `;
 
@@ -965,11 +965,11 @@ const Curtain = () => {
         sx={{
           position: "absolute",
           inset: "0 14px",
-          borderLeft: "1px solid rgba(242,217,157,.38)",
-          borderRight: "1px solid rgba(242,217,157,.38)",
+          borderLeft: "1px solid var(--wedding-curtain-gold, rgba(242,217,157,.38))",
+          borderRight: "1px solid var(--wedding-curtain-gold, rgba(242,217,157,.38))",
 
           background:
-            "repeating-linear-gradient(90deg,transparent 0 28px,rgba(242,217,157,.10) 29px,transparent 34px)",
+            "repeating-linear-gradient(90deg,transparent 0 28px,var(--wedding-curtain-soft, rgba(242,217,157,.10)) 29px,transparent 34px)",
         }}
       />
 
@@ -1005,7 +1005,7 @@ const Curtain = () => {
           height: 18,
 
           background:
-            "repeating-linear-gradient(90deg,transparent 0 12px,rgba(232,201,135,.8) 13px 15px,transparent 16px 27px)",
+            "repeating-linear-gradient(90deg,transparent 0 12px,var(--wedding-accent-color, #D4AF37) 13px 15px,transparent 16px 27px)",
         }}
       />
     </>
@@ -1035,7 +1035,7 @@ const Curtain = () => {
           inset: 0,
 
           background:
-            "radial-gradient(ellipse at 50% 38%,rgba(197,168,128,.20),transparent 48%),linear-gradient(180deg,#211725,#100D13)",
+            "radial-gradient(ellipse at 50% 38%,var(--wedding-curtain-glow, rgba(197,168,128,.20)),transparent 48%),linear-gradient(180deg,var(--wedding-curtain-deep, #211725),var(--wedding-curtain-dark, #100D13))",
 
           pointerEvents: "none",
         }}
@@ -1061,8 +1061,8 @@ const Curtain = () => {
             width: 3,
             height: 3,
             borderRadius: "50%",
-            background: "#F2D99D",
-            boxShadow: "0 0 9px rgba(242,217,157,.9)",
+            background: "var(--wedding-accent-color, #F2D99D)",
+            boxShadow: "0 0 9px var(--wedding-accent-soft, rgba(242,217,157,.9))",
           }}
         />
       ))}
@@ -1079,7 +1079,7 @@ const Curtain = () => {
           transformStyle: "preserve-3d",
           clipPath: "polygon(0 0,100% 0,94% 100%,0 94%)",
           background: panelTexture(false),
-          borderRight: "3px solid rgba(220,184,112,.85)",
+          borderRight: "3px solid var(--wedding-curtain-gold, #D4AF37)",
           boxShadow:
             "inset -24px 0 32px rgba(12,7,13,.55),16px 0 40px rgba(0,0,0,.42)",
           pointerEvents: "none",
@@ -1100,7 +1100,7 @@ const Curtain = () => {
           transformStyle: "preserve-3d",
           clipPath: "polygon(0 0,100% 0,100% 94%,6% 100%)",
           background: panelTexture(true),
-          borderLeft: "3px solid rgba(220,184,112,.85)",
+          borderLeft: "3px solid var(--wedding-curtain-gold, #D4AF37)",
           boxShadow:
             "inset 24px 0 32px rgba(12,7,13,.55),-16px 0 40px rgba(0,0,0,.42)",
           pointerEvents: "none",
@@ -1125,10 +1125,10 @@ const Curtain = () => {
           width: "94%",
           height: 54,
           zIndex: 2,
-          borderBottom: "2px solid #F2D99D",
+          borderBottom: "2px solid var(--wedding-accent-color, #F2D99D)",
 
           background:
-            "linear-gradient(180deg,#F4DCA7 0%,#A87943 42%,#4A3046 75%,#D8B777 100%)",
+            "linear-gradient(180deg,var(--wedding-curtain-gold-light, #F4DCA7) 0%,var(--wedding-curtain-gold-dark, #A87943) 42%,var(--wedding-curtain-main, #4A3046) 75%,var(--wedding-accent-color, #D8B777) 100%)",
 
           boxShadow: "0 9px 22px rgba(0,0,0,.4)",
 
@@ -1164,7 +1164,7 @@ const Curtain = () => {
 
         <div
           style={{
-            color: "#F2D99D",
+            color: "var(--wedding-text-color, #F2D99D)",
             fontFamily: "serif",
             fontSize: "clamp(12px,2vw,16px)",
             letterSpacing: ".22em",
@@ -1205,15 +1205,15 @@ const Curtain = () => {
             px: { xs: 3, md: 4 },
             py: 1.25,
             borderRadius: "999px",
-            color: "#241725",
+            color: "var(--wedding-curtain-button-text, #241725)",
             fontWeight: 700,
             letterSpacing: ".12em",
             fontSize: { xs: ".68rem", md: ".78rem" },
 
             background:
-              "linear-gradient(135deg,#F8E8BC,#C5A16A 55%,#F2D99D)",
+              "linear-gradient(135deg,var(--wedding-curtain-gold-light, #F8E8BC),var(--wedding-curtain-gold-dark, #C5A16A) 55%,var(--wedding-accent-color, #F2D99D))",
 
-            border: "1px solid rgba(255,239,197,.9)",
+            border: "1px solid var(--wedding-curtain-button-border, rgba(255,239,197,.9))",
 
             boxShadow:
               "0 5px 24px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.8)",
@@ -1222,7 +1222,7 @@ const Curtain = () => {
 
             "&:hover": {
               background:
-                "linear-gradient(135deg,#FFF1CC,#D6B77F 55%,#F8E5B2)",
+                "linear-gradient(135deg,var(--wedding-curtain-gold-light, #FFF1CC),var(--wedding-curtain-gold-dark, #D6B77F) 55%,var(--wedding-accent-color, #F8E5B2))",
             },
           }}
         >
@@ -1405,7 +1405,7 @@ const WeddingGallery = ({ gallery = [] }) => {
 
       <Typography
         sx={{
-          color: "#E8D8BD",
+          color: "var(--wedding-text-muted, #E8D8BD)",
           mb: 5,
         }}
       >
@@ -1462,7 +1462,7 @@ const WeddingGallery = ({ gallery = [] }) => {
                 borderRadius: "12px",
 
                 background:
-                  "linear-gradient(145deg,#D9B875,#493044)",
+                  "linear-gradient(145deg,var(--wedding-accent-color, #D9B875),var(--wedding-card-background-color, #493044))",
 
                 boxShadow: "0 12px 30px rgba(0,0,0,.5)",
               }}
@@ -1481,7 +1481,7 @@ const WeddingGallery = ({ gallery = [] }) => {
                   aspectRatio: "3 / 4",
                   objectFit: "cover",
                   borderRadius: "7px",
-                  background: "#493044",
+                  background: "var(--wedding-card-background-color, #493044)",
                 }}
               />
 
@@ -1567,7 +1567,7 @@ const CountdownUnit = ({ value, label }) => (
         "var(--wedding-card-background-color, #392635)",
 
       boxShadow:
-        "inset 0 0 18px rgba(197,168,128,.08),0 8px 24px rgba(0,0,0,.25)",
+        "inset 0 0 18px var(--wedding-card-glow, rgba(197,168,128,.08)),0 8px 24px rgba(0,0,0,.25)",
     }}
   >
     <AnimatePresence mode="wait">
@@ -1691,7 +1691,7 @@ const WeddingCountdown = ({
 
       <Typography
         sx={{
-          color: "#E8D8BD",
+          color: "var(--wedding-text-muted, #E8D8BD)",
           mb: 4,
         }}
       >
@@ -1701,7 +1701,7 @@ const WeddingCountdown = ({
       {!timeLeft ? (
         <Typography
           sx={{
-            color: "#E8D8BD",
+            color: "var(--wedding-text-muted, #E8D8BD)",
           }}
         >
           សូមកំណត់កាលបរិច្ឆេទអាពាហ៍ពិពាហ៍
@@ -1798,7 +1798,7 @@ const WeddingCountdown = ({
 
       <Typography
         sx={{
-          color: "rgba(255,255,255,.65)",
+          color: "var(--wedding-text-muted, rgba(255,255,255,.65))",
           fontSize: ".8rem",
           mt: 1,
         }}
@@ -1854,32 +1854,38 @@ export default function KhmerRoyalLuxury({
   // DESIGN SETTINGS FROM ADMIN
   // ----------------------------------------------------
 
-  const backgroundColor =
-    project.background_color ||
-    DEFAULT_DESIGN.background_color;
+  const backgroundColor = getDesignColor(
+    project.background_color,
+    DEFAULT_DESIGN.background_color
+  );
 
-  const textColor =
-    project.text_color ||
-    DEFAULT_DESIGN.text_color;
+  const textColor = getDesignColor(
+    project.text_color,
+    DEFAULT_DESIGN.text_color
+  );
 
-  const accentColor =
-    project.accent_color ||
-    DEFAULT_DESIGN.accent_color;
+  const accentColor = getDesignColor(
+    project.accent_color,
+    DEFAULT_DESIGN.accent_color
+  );
 
-  const borderColor =
-    project.border_color ||
-    DEFAULT_DESIGN.border_color;
+  const borderColor = getDesignColor(
+    project.border_color,
+    DEFAULT_DESIGN.border_color
+  );
 
-  const cardBackgroundColor =
-    project.card_background_color ||
-    DEFAULT_DESIGN.card_background_color;
+  const cardBackgroundColor = getDesignColor(
+    project.card_background_color,
+    DEFAULT_DESIGN.card_background_color
+  );
 
-  const overlayColor =
-    project.overlay_color ||
-    DEFAULT_DESIGN.overlay_color;
+  const overlayColor = getDesignColor(
+    project.overlay_color,
+    DEFAULT_DESIGN.overlay_color
+  );
 
   const overlayOpacity = getSafeOpacity(
-    project.overlay_opacity
+    project.overlay_opacity ?? DEFAULT_DESIGN.overlay_opacity
   );
 
   const backgroundPosition =
@@ -1889,6 +1895,18 @@ export default function KhmerRoyalLuxury({
   const backgroundSize =
     project.background_size ||
     DEFAULT_DESIGN.background_size;
+
+  // ----------------------------------------------------
+  // DYNAMIC MUI THEME
+  // ----------------------------------------------------
+
+  const weddingTheme = createWeddingTheme({
+    backgroundColor,
+    textColor,
+    accentColor,
+    borderColor,
+    cardBackgroundColor,
+  });
 
   // ----------------------------------------------------
   // MEDIA SETTINGS
@@ -1907,6 +1925,10 @@ export default function KhmerRoyalLuxury({
 
   const videoUrl =
     project.video_url || "";
+
+  const videoOpacity = getSafeOpacity(
+    project.video_opacity ?? 0.2
+  );
 
   const gallery =
     Array.isArray(project.gallery)
@@ -1931,9 +1953,7 @@ export default function KhmerRoyalLuxury({
     : "";
 
   const weddingYear = weddingDateObject
-    ? toKhmerDigits(
-        weddingDateObject.getFullYear()
-      )
+    ? toKhmerDigits(weddingDateObject.getFullYear())
     : "";
 
   // ----------------------------------------------------
@@ -1945,20 +1965,19 @@ export default function KhmerRoyalLuxury({
     : `
       radial-gradient(
         ellipse at 50% 8%,
-        rgba(218,177,111,.22),
+        ${hexToRgba(accentColor, 0.22)},
         transparent 34%
       ),
       radial-gradient(
         ellipse at 50% 48%,
-        rgba(112,54,78,.30),
+        ${hexToRgba(borderColor, 0.18)},
         transparent 62%
       ),
       linear-gradient(
         145deg,
         ${backgroundColor} 0%,
-        #3A1E2B 44%,
-        #291522 74%,
-        #120B14 100%
+        ${hexToRgba(accentColor, 0.16)} 44%,
+        ${backgroundColor} 100%
       )
     `;
 
@@ -1967,7 +1986,7 @@ export default function KhmerRoyalLuxury({
   // ----------------------------------------------------
 
   return (
-    <ThemeProvider theme={theme}>
+    <ThemeProvider theme={weddingTheme}>
       <CssBaseline />
 
       <Box
@@ -1995,13 +2014,61 @@ export default function KhmerRoyalLuxury({
           flexDirection: "column",
           alignItems: "center",
 
-          // Dynamic Design Variables
+          // ============================================
+          // DYNAMIC DESIGN VARIABLES
+          // ============================================
+
           "--wedding-background-color": backgroundColor,
           "--wedding-text-color": textColor,
           "--wedding-accent-color": accentColor,
           "--wedding-border-color": borderColor,
           "--wedding-card-background-color": cardBackgroundColor,
           "--wedding-overlay-color": overlayColor,
+
+          "--wedding-accent-soft": hexToRgba(accentColor, 0.6),
+          "--wedding-accent-light": hexToRgba(accentColor, 0.75),
+          "--wedding-accent-muted": hexToRgba(accentColor, 0.3),
+
+          "--wedding-text-muted": hexToRgba(textColor, 0.72),
+          "--wedding-text-soft": hexToRgba(textColor, 0.55),
+
+          "--wedding-gold-light": hexToRgba(accentColor, 0.85),
+          "--wedding-gold-dark": hexToRgba(accentColor, 0.55),
+
+          "--wedding-card-glow": hexToRgba(borderColor, 0.12),
+
+          "--wedding-pattern-light": hexToRgba(accentColor, 0.16),
+          "--wedding-pattern-soft": hexToRgba(accentColor, 0.09),
+          "--wedding-pattern-line": hexToRgba(accentColor, 0.055),
+          "--wedding-pattern-line-soft": hexToRgba(accentColor, 0.04),
+          "--wedding-pattern-ring": hexToRgba(accentColor, 0.035),
+
+          "--wedding-edge-shadow": hexToRgba(backgroundColor, 0.45),
+
+          "--wedding-frame-inner": hexToRgba(borderColor, 0.12),
+          "--wedding-frame-glow": hexToRgba(borderColor, 0.08),
+
+          "--wedding-lotus-secondary": hexToRgba(accentColor, 0.55),
+          "--wedding-lotus-light": hexToRgba(accentColor, 0.75),
+
+          "--wedding-player-background": hexToRgba(backgroundColor, 0.96),
+
+          "--wedding-curtain-pattern": hexToRgba(accentColor, 0.12),
+          "--wedding-curtain-highlight": hexToRgba(textColor, 0.16),
+          "--wedding-curtain-soft": hexToRgba(accentColor, 0.1),
+          "--wedding-curtain-gold": hexToRgba(borderColor, 0.8),
+          "--wedding-curtain-glow": hexToRgba(accentColor, 0.18),
+
+          "--wedding-curtain-dark": backgroundColor,
+          "--wedding-curtain-main": cardBackgroundColor,
+          "--wedding-curtain-mid": hexToRgba(accentColor, 0.28),
+          "--wedding-curtain-deep": backgroundColor,
+
+          "--wedding-curtain-gold-light": hexToRgba(accentColor, 0.95),
+          "--wedding-curtain-gold-dark": hexToRgba(borderColor, 0.9),
+
+          "--wedding-curtain-button-text": backgroundColor,
+          "--wedding-curtain-button-border": hexToRgba(textColor, 0.8),
 
           "&::before": {
             content: '""',
@@ -2024,6 +2091,7 @@ export default function KhmerRoyalLuxury({
           videoUrl={videoUrl}
           overlayColor={overlayColor}
           overlayOpacity={overlayOpacity}
+          videoOpacity={videoOpacity}
         />
 
         {/* KHMER DECORATION */}
@@ -2241,7 +2309,7 @@ export default function KhmerRoyalLuxury({
                       boxShadow:
                         "0 20px 50px rgba(0,0,0,.9)",
 
-                      bgcolor: "rgba(255,255,255,.05)",
+                      bgcolor: hexToRgba(textColor, 0.05),
 
                       display: "flex",
                       alignItems: "center",
