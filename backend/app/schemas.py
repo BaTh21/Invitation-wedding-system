@@ -1,11 +1,11 @@
 
-from typing import Optional, List
+from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
 
 # =========================================================
-# AUTHENTICATION
+# AUTH
 # =========================================================
 
 class LoginInput(BaseModel):
@@ -14,47 +14,62 @@ class LoginInput(BaseModel):
 
 
 class UserCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
+    name: str
     email: EmailStr
-    password: str = Field(min_length=8)
-    role: str = "admin"
+    password: str
 
 
 # =========================================================
-# LEGACY WEDDING SETTINGS
+# WEDDING SETTINGS
 # =========================================================
 
 class WeddingSettingsInput(BaseModel):
-    groom_name: str = ""
-    bride_name: str = ""
-    wedding_date: str = ""
-    wedding_time: str = ""
-    venue: str = ""
-    address: str = ""
-    map_url: str = ""
-    phone: str = ""
-    message: str = ""
+    groom_name: Optional[str] = None
+    bride_name: Optional[str] = None
+    wedding_date: Optional[str] = None
+    wedding_time: Optional[str] = None
+    venue: Optional[str] = None
+    address: Optional[str] = None
 
-    cover_image: str = ""
-    background_image: str = ""
-    background_color: str = "#21121F"
+    map_url: Optional[str] = None
+    phone: Optional[str] = None
+    message: Optional[str] = None
+    cover_image: Optional[str] = None
+    background_image: Optional[str] = None
 
-    # Custom design colors
-    text_color: str = "#F5F0E6"
-    accent_color: str = "#D4AF37"
-    border_color: str = "#C5A880"
-    card_background_color: str = "#392635"
+    background_color: Optional[str] = None
+    text_color: Optional[str] = None
+    accent_color: Optional[str] = None
+    border_color: Optional[str] = None
+    card_background_color: Optional[str] = None
+    overlay_color: Optional[str] = None
+    overlay_opacity: Optional[float] = Field(
+        default=None,
+        ge=0,
+        le=1,
+    )
 
-    # Background overlay
-    overlay_color: str = "#190D18"
-    overlay_opacity: float = Field(default=0.55, ge=0, le=1)
+    background_position: Optional[str] = None
+    background_size: Optional[str] = None
 
-    # Background image positioning
-    background_position: str = "center center"
-    background_size: str = "cover"
+    music_url: Optional[str] = None
+    video_url: Optional[str] = None
 
-    music_url: str = ""
-    video_url: str = ""
+    # Video settings
+    video_opacity: Optional[float] = Field(
+        default=None,
+        ge=0,
+        le=1,
+    )
+
+    # Flower settings
+    flower_animation: Optional[bool] = None
+    flower_color: Optional[str] = None
+    flower_density: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=20,
+    )
 
 
 # =========================================================
@@ -63,10 +78,10 @@ class WeddingSettingsInput(BaseModel):
 
 class EventInput(BaseModel):
     title: str
-    event_date: str = ""
-    event_time: str = ""
-    location: str = ""
-    description: str = ""
+    event_date: Optional[str] = None
+    time: Optional[str] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
     sort_order: int = 0
 
 
@@ -76,9 +91,9 @@ class EventInput(BaseModel):
 
 class GuestInput(BaseModel):
     name: str
-    phone: str = ""
-    email: str = ""
-    group_name: str = ""
+    phone: Optional[str] = None
+    email: Optional[EmailStr] = None
+    group_name: Optional[str] = None
     invitation_code: Optional[str] = None
 
 
@@ -88,16 +103,14 @@ class GuestInput(BaseModel):
 
 class RSVPInput(BaseModel):
     guest_name: str
-    phone: str = ""
+    phone: Optional[str] = None
     attendance: str
-
     guests_count: int = Field(
         default=1,
         ge=1,
-        le=20
+        le=20,
     )
-
-    message: str = ""
+    message: Optional[str] = None
 
 
 # =========================================================
@@ -106,77 +119,81 @@ class RSVPInput(BaseModel):
 
 class GalleryInput(BaseModel):
     image_url: str
-    caption: str = ""
+    caption: Optional[str] = None
     sort_order: int = 0
 
 
 # =========================================================
-# WEDDING PROJECT CREATE
+# CREATE WEDDING PROJECT
 # =========================================================
 
 class WeddingProjectCreate(BaseModel):
-    groom_name: str = Field(
-        min_length=1,
-        max_length=150
-    )
-
-    bride_name: str = Field(
-        min_length=1,
-        max_length=150
-    )
+    # Project information
+    groom_name: str
+    bride_name: str
 
     wedding_date: Optional[str] = None
     wedding_time: Optional[str] = None
     venue: Optional[str] = None
     address: Optional[str] = None
 
+    design: str = "khmer"
+    status: str = "draft"
+
+    # Basic settings
     map_url: Optional[str] = None
     phone: Optional[str] = None
     message: Optional[str] = None
-
-    # Images
     cover_image: Optional[str] = None
     background_image: Optional[str] = None
 
-    # Background
-    background_color: Optional[str] = "#21121F"
-
-    # Design colors
-    text_color: Optional[str] = "#F5F0E6"
-    accent_color: Optional[str] = "#D4AF37"
-    border_color: Optional[str] = "#C5A880"
-    card_background_color: Optional[str] = "#392635"
-
-    # Overlay
-    overlay_color: Optional[str] = "#190D18"
-    overlay_opacity: Optional[float] = Field(
-        default=0.55,
+    # Theme colors
+    background_color: str = "#190D18"
+    text_color: str = "#FFF4EA"
+    accent_color: str = "#E8B86D"
+    border_color: str = "#D8A6A1"
+    card_background_color: str = "#38202F"
+    overlay_color: str = "#160B14"
+    overlay_opacity: float = Field(
+        default=0.48,
         ge=0,
-        le=1
+        le=1,
     )
 
-    # Background image display
-    background_position: Optional[str] = "center center"
-    background_size: Optional[str] = "cover"
+    # Background settings
+    background_position: str = "center"
+    background_size: str = "cover"
 
     # Media
     music_url: Optional[str] = None
     video_url: Optional[str] = None
 
-    # Gallery
-    gallery: List[GalleryInput] = Field(
-        default_factory=list
+    # Video settings
+    video_opacity: float = Field(
+        default=0.2,
+        ge=0,
+        le=1,
     )
 
-    design: str = "khmer"
-    status: str = "draft"
+    # Flower settings
+    flower_animation: bool = True
+    flower_color: str = "#E8A0B0"
+    flower_density: int = Field(
+        default=7,
+        ge=0,
+        le=20,
+    )
+
+    # Gallery
+    gallery: List[GalleryInput] = Field(default_factory=list)
 
 
 # =========================================================
-# WEDDING PROJECT UPDATE
+# UPDATE WEDDING PROJECT
 # =========================================================
 
 class WeddingProjectUpdate(BaseModel):
+    # Project information
     groom_name: Optional[str] = None
     bride_name: Optional[str] = None
 
@@ -185,32 +202,30 @@ class WeddingProjectUpdate(BaseModel):
     venue: Optional[str] = None
     address: Optional[str] = None
 
+    design: Optional[str] = None
+    status: Optional[str] = None
+
+    # Basic settings
     map_url: Optional[str] = None
     phone: Optional[str] = None
     message: Optional[str] = None
-
-    # Images
     cover_image: Optional[str] = None
     background_image: Optional[str] = None
 
-    # Background
+    # Theme colors
     background_color: Optional[str] = None
-
-    # Design colors
     text_color: Optional[str] = None
     accent_color: Optional[str] = None
     border_color: Optional[str] = None
     card_background_color: Optional[str] = None
-
-    # Overlay
     overlay_color: Optional[str] = None
     overlay_opacity: Optional[float] = Field(
         default=None,
         ge=0,
-        le=1
+        le=1,
     )
 
-    # Background image display
+    # Background settings
     background_position: Optional[str] = None
     background_size: Optional[str] = None
 
@@ -218,8 +233,21 @@ class WeddingProjectUpdate(BaseModel):
     music_url: Optional[str] = None
     video_url: Optional[str] = None
 
+    # Video settings
+    video_opacity: Optional[float] = Field(
+        default=None,
+        ge=0,
+        le=1,
+    )
+
+    # Flower settings
+    flower_animation: Optional[bool] = None
+    flower_color: Optional[str] = None
+    flower_density: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=20,
+    )
+
     # Gallery
     gallery: Optional[List[GalleryInput]] = None
-
-    design: Optional[str] = None
-    status: Optional[str] = None

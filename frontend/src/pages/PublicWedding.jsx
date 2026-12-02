@@ -2,320 +2,489 @@
 import React, { useEffect, useState } from "react";
 
 import {
+  Alert,
   Box,
+  Button,
   CircularProgress,
   Typography,
-  Alert,
-  Button,
 } from "@mui/material";
 
-import {
-  useParams,
-  Link as RouterLink,
-} from "react-router-dom";
+import { useParams, Link as RouterLink } from "react-router-dom";
 
 import api from "../api";
-import KhmerRoyalLuxury from "../templates/KhmerRoyalLuxury";
+import KhmerRoyalFloral3D from "../templates/KhmerRoyalFloral3D";
 
 // =========================================================
 // DEFAULT DESIGN SETTINGS
 // =========================================================
 
 const DEFAULT_DESIGN = {
-  background_color: "#21121F",
-  text_color: "#F5F0E6",
-  accent_color: "#D4AF37",
-  border_color: "#C5A880",
-  card_background_color: "#392635",
-  overlay_color: "#190D18",
-  overlay_opacity: 0.55,
+  background_color: "#190D18",
+  primary_color: "#8B1735",
+  secondary_color: "#D4AF37",
+  text_color: "#FFF4EA",
+  accent_color: "#E8B86D",
+  border_color: "#D8A6A1",
+  card_background_color: "#38202F",
+
+  overlay_color: "#160B14",
+  overlay_opacity: 0.48,
+
   video_opacity: 0.2,
+
   background_position: "center center",
   background_size: "cover",
+
+  flower_animation: true,
+  flower_color: "#E8A0B0",
+  flower_density: 7,
+
+  font_family: "Battambang",
 };
 
 // =========================================================
-// PARSE OBJECT / JSON STRING
+// HELPER FUNCTIONS
 // =========================================================
 
-function parseObject(value) {
-  if (Array.isArray(value)) {
-    return value[0] || {};
-  }
+const isEmpty = (value) => {
+  return (
+    value === undefined ||
+    value === null ||
+    value === ""
+  );
+};
 
-  if (value && typeof value === "object") {
+const parseObject = (value) => {
+  if (!value) return {};
+
+  if (Array.isArray(value)) return value;
+
+  if (typeof value === "object") {
     return value;
   }
 
-  if (typeof value === "string" && value.trim()) {
+  if (typeof value === "string") {
     try {
       const parsed = JSON.parse(value);
 
-      if (Array.isArray(parsed)) {
-        return parsed[0] || {};
-      }
-
-      if (parsed && typeof parsed === "object") {
+      if (
+        parsed &&
+        typeof parsed === "object"
+      ) {
         return parsed;
       }
+
+      return {};
     } catch {
       return {};
     }
   }
 
   return {};
-}
+};
 
-// =========================================================
-// GET FIRST VALID VALUE
-// =========================================================
+const getValue = (sources, keys, fallback = "") => {
+  for (const source of sources) {
+    if (!source || typeof source !== "object") {
+      continue;
+    }
 
-function getValue(...values) {
-  for (const value of values) {
-    if (
-      value !== undefined &&
-      value !== null &&
-      value !== ""
-    ) {
-      return value;
+    for (const key of keys) {
+      const value = source[key];
+
+      if (!isEmpty(value)) {
+        return value;
+      }
     }
   }
 
-  return "";
-}
+  return fallback;
+};
 
-// =========================================================
-// NORMALIZE OPACITY
-// =========================================================
-
-function normalizeOpacity(value, fallback) {
-  if (
-    value === undefined ||
-    value === null ||
-    value === ""
-  ) {
+const normalizeBoolean = (value, fallback = true) => {
+  if (value === undefined || value === null || value === "") {
     return fallback;
   }
 
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "number") {
+    return value !== 0;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.toLowerCase().trim();
+
+    if (["true", "1", "yes", "on"].includes(normalized)) {
+      return true;
+    }
+
+    if (["false", "0", "no", "off"].includes(normalized)) {
+      return false;
+    }
+  }
+
+  return fallback;
+};
+
+const normalizeOpacity = (value, fallback = 0.2) => {
+  if (value === undefined || value === null || value === "") {
+    return fallback;
+  }
+
+  let number = Number(value);
+
+  if (!Number.isFinite(number)) {
+    return fallback;
+  }
+
+  // Support percentage values such as 20, 50, 80.
+  if (number > 1 && number <= 100) {
+    number = number / 100;
+  }
+
+  return Math.min(1, Math.max(0, number));
+};
+
+const normalizeFlowerDensity = (value, fallback = 7) => {
   const number = Number(value);
 
   if (!Number.isFinite(number)) {
     return fallback;
   }
 
-  // Support values such as 55 as 55%
-  const normalized = number > 1 ? number / 100 : number;
+  return Math.min(30, Math.max(0, Math.round(number)));
+};
 
-  return Math.min(1, Math.max(0, normalized));
-}
-
-// =========================================================
-// NORMALIZE GALLERY
-// =========================================================
-
-function normalizeGallery(...sources) {
-  for (const source of sources) {
-    const gallery = source?.gallery;
-
-    if (Array.isArray(gallery) && gallery.length > 0) {
-      return gallery;
+const normalizeGallery = (...values) => {
+  for (const value of values) {
+    if (!Array.isArray(value)) {
+      continue;
     }
+
+    return value
+      .filter(Boolean)
+      .map((item, index) => {
+        const image =
+          typeof item === "string"
+            ? item
+            : item.image_url ||
+              item.url ||
+              item.image ||
+              "";
+
+        return {
+          id: item.id || index + 1,
+          image_url: image,
+          caption:
+            typeof item === "object"
+              ? item.caption || ""
+              : "",
+          sort_order:
+            typeof item === "object"
+              ? Number(item.sort_order || index)
+              : index,
+        };
+      })
+      .filter((item) => item.image_url)
+      .sort((a, b) => a.sort_order - b.sort_order);
   }
 
   return [];
-}
+};
+
+const normalizeEvents = (...values) => {
+  for (const value of values) {
+    if (!Array.isArray(value)) {
+      continue;
+    }
+
+    return value
+      .filter(Boolean)
+      .map((item, index) => ({
+        id: item.id || index + 1,
+        title: item.title || "",
+        event_date: item.event_date || "",
+        time: item.time || item.event_time || "",
+        event_time: item.event_time || item.time || "",
+        location: item.location || "",
+        description: item.description || "",
+        sort_order: Number(item.sort_order ?? index),
+      }))
+      .sort((a, b) => a.sort_order - b.sort_order);
+  }
+
+  return [];
+};
 
 // =========================================================
-// BUILD WEDDING DATETIME
+// DATE HELPERS
 // =========================================================
 
-function buildWeddingDateTime(date, time) {
+const buildWeddingDateTime = (date, time) => {
   if (!date) return "";
 
   const dateValue = String(date).trim();
 
-  if (dateValue.includes("T")) {
+  if (!time) {
     return dateValue;
   }
 
-  const timeValue = String(time || "17:00").trim();
+  const timeValue = String(time).trim();
 
-  const normalizedTime = /^\d{2}:\d{2}$/.test(timeValue)
-    ? `${timeValue}:00`
-    : timeValue;
-
-  return `${dateValue.slice(0, 10)}T${normalizedTime}+07:00`;
-}
+  return `${dateValue}T${timeValue}:00+07:00`;
+};
 
 // =========================================================
-// NORMALIZE PROJECT
+// NORMALIZE PROJECT RESPONSE
 // =========================================================
 
-function normalizeProject(responseData) {
+const normalizeProject = (responseData) => {
   const response = parseObject(responseData);
 
   const data = parseObject(
-    response.project || response
+    response.project ||
+    response.data?.project ||
+    response.data ||
+    response
   );
 
-  // Support different Backend response structures
   const settings = parseObject(data.settings);
-  const designSettings = parseObject(data.design_settings);
-  const nestedSettings = parseObject(settings.design_settings);
-  const projectSettings = parseObject(data.project_settings);
+
+  const designSettings = parseObject(
+    data.design_settings ||
+    settings.design_settings ||
+    data.designSettings ||
+    settings.designSettings
+  );
+
+  const projectSettings = parseObject(
+    data.project_settings ||
+    settings.project_settings
+  );
 
   const sources = [
     data,
     designSettings,
-    nestedSettings,
     settings,
     projectSettings,
   ];
 
-  const pick = (key, fallback = "") =>
-    getValue(
-      ...sources.map((source) => source?.[key]),
-      fallback
-    );
+  // -------------------------------------------------------
+  // GALLERY
+  // -------------------------------------------------------
 
-  const project = {
+  const gallery = normalizeGallery(
+    data.gallery,
+    settings.gallery,
+    projectSettings.gallery
+  );
+
+  // -------------------------------------------------------
+  // EVENTS
+  // -------------------------------------------------------
+
+  const events = normalizeEvents(
+    data.events,
+    settings.events,
+    projectSettings.events
+  );
+
+  // -------------------------------------------------------
+  // WEDDING INFORMATION
+  // -------------------------------------------------------
+
+  const groomName = getValue(
+    sources,
+    ["groom_name", "groomName"],
+    ""
+  );
+
+  const brideName = getValue(
+    sources,
+    ["bride_name", "brideName"],
+    ""
+  );
+
+  const weddingDate = getValue(
+    sources,
+    ["wedding_date", "date"],
+    ""
+  );
+
+  const weddingTime = getValue(
+    sources,
+    ["wedding_time", "time"],
+    ""
+  );
+
+  const venue = getValue(
+    sources,
+    ["venue", "venue_name", "location"],
+    ""
+  );
+
+  const address = getValue(
+    sources,
+    ["address", "venue_address"],
+    ""
+  );
+
+  const wedding = {
+    ...projectSettings,
+    ...settings,
+    ...data,
+
+    id: data.id || "",
+    slug: data.slug || "",
+
+    groom_name: groomName,
+    bride_name: brideName,
+
+    wedding_date: weddingDate,
+    wedding_time: weddingTime,
+
+    wedding_datetime: buildWeddingDateTime(
+      weddingDate,
+      weddingTime
+    ),
+
+    venue,
+    address,
+
+    map_url: getValue(
+      sources,
+      ["map_url", "google_map_url", "maps_url"],
+      ""
+    ),
+
+    phone: getValue(
+      sources,
+      ["phone", "contact_phone"],
+      ""
+    ),
+
+    message: getValue(
+      sources,
+      ["message", "invitation_message"],
+      ""
+    ),
+
+    cover_image: getValue(
+      sources,
+      ["cover_image", "coverImage"],
+      ""
+    ),
+
+    background_image: getValue(
+      sources,
+      ["background_image", "backgroundImage"],
+      ""
+    ),
+
+    design: "floral3d",
+  };
+
+  // -------------------------------------------------------
+  // DESIGN SETTINGS
+  // -------------------------------------------------------
+
+  const design = {
+    ...DEFAULT_DESIGN,
     ...projectSettings,
     ...settings,
     ...designSettings,
-    ...data,
-
-    // PROJECT IDENTITY
-    id: data.id,
-    slug: data.slug,
-    status: data.status,
-
-    // KEEP DESIGN SETTINGS AVAILABLE
-    settings,
-    design_settings: designSettings,
-
-    // TEMPLATE NAME
-    design: String(
-      getValue(
-        data.design,
-        settings.design,
-        data.template,
-        settings.template,
-        "khmer"
-      )
-    ).toLowerCase().trim(),
-
-    // COUPLE INFORMATION
-    groom_name: pick("groom_name"),
-    bride_name: pick("bride_name"),
-
-    // WEDDING INFORMATION
-    wedding_date: pick("wedding_date"),
-    wedding_time: pick("wedding_time", "17:00"),
-    venue: pick("venue"),
-    address: pick("address"),
-    map_url: pick("map_url"),
-    phone: pick("phone"),
-
-    message: pick(
-      "message",
-      "សូមគោរពអញ្ជើញ លោកអ្នកចូលរួមជាភ្ញៀវកិត្តិយសក្នុងពិធីមង្គលការរបស់យើងខ្ញុំ។"
-    ),
-
-    // IMAGES
-    cover_image: pick("cover_image"),
-    background_image: pick("background_image"),
-
-    // COLORS
-    background_color: pick(
-      "background_color",
-      DEFAULT_DESIGN.background_color
-    ),
-
-    text_color: pick(
-      "text_color",
-      DEFAULT_DESIGN.text_color
-    ),
-
-    accent_color: pick(
-      "accent_color",
-      DEFAULT_DESIGN.accent_color
-    ),
-
-    border_color: pick(
-      "border_color",
-      DEFAULT_DESIGN.border_color
-    ),
-
-    card_background_color: pick(
-      "card_background_color",
-      DEFAULT_DESIGN.card_background_color
-    ),
-
-    // OVERLAY
-    overlay_color: pick(
-      "overlay_color",
-      DEFAULT_DESIGN.overlay_color
-    ),
-
-    overlay_opacity: normalizeOpacity(
-      pick("overlay_opacity"),
-      DEFAULT_DESIGN.overlay_opacity
-    ),
-
-    video_opacity: normalizeOpacity(
-      pick("video_opacity"),
-      DEFAULT_DESIGN.video_opacity
-    ),
-
-    // BACKGROUND DISPLAY
-    background_position: pick(
-      "background_position",
-      DEFAULT_DESIGN.background_position
-    ),
-
-    background_size: pick(
-      "background_size",
-      DEFAULT_DESIGN.background_size
-    ),
-
-    // MEDIA
-    music_url: pick("music_url"),
-    video_url: pick("video_url"),
-
-    // GALLERY
-    gallery: normalizeGallery(
-      data,
-      designSettings,
-      nestedSettings,
-      settings,
-      projectSettings
-    ),
   };
 
-  project.wedding_datetime = buildWeddingDateTime(
-    project.wedding_date,
-    project.wedding_time
+  // Support older field names.
+  design.card_background_color = getValue(
+    [design],
+    ["card_background_color", "card_color"],
+    DEFAULT_DESIGN.card_background_color
   );
 
-  return project;
-}
+  design.overlay_opacity = normalizeOpacity(
+    design.overlay_opacity,
+    DEFAULT_DESIGN.overlay_opacity
+  );
 
-// =========================================================
-// TEMPLATE SELECTOR
-// =========================================================
+  design.video_opacity = normalizeOpacity(
+    design.video_opacity,
+    DEFAULT_DESIGN.video_opacity
+  );
 
-function getWeddingTemplate(design) {
-  const selectedDesign = String(design || "khmer")
-    .toLowerCase()
-    .trim();
+  design.flower_animation = normalizeBoolean(
+    design.flower_animation,
+    DEFAULT_DESIGN.flower_animation
+  );
 
-  const templates = {
-    khmer: KhmerRoyalLuxury,
-    luxury: KhmerRoyalLuxury,
+  design.flower_density = normalizeFlowerDensity(
+    design.flower_density,
+    DEFAULT_DESIGN.flower_density
+  );
+
+  design.background_position =
+    design.background_position ||
+    DEFAULT_DESIGN.background_position;
+
+  design.background_size =
+    design.background_size ||
+    DEFAULT_DESIGN.background_size;
+
+  design.font_family =
+    design.font_family ||
+    DEFAULT_DESIGN.font_family;
+
+  // -------------------------------------------------------
+  // NORMALIZED SETTINGS
+  // -------------------------------------------------------
+
+  const normalizedSettings = {
+    ...settings,
+    ...wedding,
+    ...design,
+
+    wedding_id: data.id || settings.wedding_id || null,
+
+    groom_name: groomName,
+    bride_name: brideName,
+
+    wedding_date: weddingDate,
+    wedding_time: weddingTime,
+
+    venue,
+    address,
+
+    map_url: wedding.map_url,
+    phone: wedding.phone,
+    message: wedding.message,
+
+    cover_image: wedding.cover_image,
+    background_image: wedding.background_image,
+
+    gallery,
+    events,
   };
 
-  return templates[selectedDesign] || KhmerRoyalLuxury;
-}
+  return {
+    ...data,
+
+    id: data.id || "",
+    slug: data.slug || "",
+
+    wedding,
+    settings: normalizedSettings,
+
+    designSettings: design,
+
+    events,
+    gallery,
+
+    design: "floral3d",
+  };
+};
 
 // =========================================================
 // PUBLIC WEDDING PAGE
@@ -329,95 +498,84 @@ export default function PublicWedding() {
   const [error, setError] = useState("");
 
   // =======================================================
-  // FETCH PUBLIC WEDDING
+  // FETCH PUBLIC WEDDING PROJECT
   // =======================================================
 
   useEffect(() => {
-    let active = true;
+    let isMounted = true;
 
     const fetchWedding = async () => {
+      if (!slug) {
+        setError("មិនមានលេខសម្គាល់ធៀបអញ្ជើញទេ។");
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
         setError("");
-        setProject(null);
 
         const response = await api.get(
           `/projects/${encodeURIComponent(slug)}`
         );
 
-        if (!active) return;
+        if (!isMounted) return;
 
-        const data = response.data;
+        const normalizedProject = normalizeProject(
+          response.data
+        );
 
-        if (!data || typeof data !== "object") {
-          throw new Error("Invalid wedding project response.");
-        }
-
-        const normalizedProject = normalizeProject(data);
-
-        if (!normalizedProject.slug) {
-          throw new Error("Wedding project slug is missing.");
-        }
-
+        // Validate project.
         if (
-          String(normalizedProject.status).toLowerCase() !==
-          "published"
+          !normalizedProject ||
+          !normalizedProject.id ||
+          !normalizedProject.slug
         ) {
-          setError(
-            "This wedding invitation is not published yet."
+          throw new Error(
+            "មិនអាចរកឃើញទិន្នន័យកម្មវិធីមង្គលការនេះបានទេ។"
           );
-          return;
         }
 
-        console.log("Public Wedding Project:", normalizedProject);
+        // Only published projects are publicly accessible.
+        const status = String(
+          normalizedProject.status || ""
+        ).toLowerCase();
 
-        console.log("Loaded Wedding Design:", {
-          design: normalizedProject.design,
-          background_color: normalizedProject.background_color,
-          text_color: normalizedProject.text_color,
-          accent_color: normalizedProject.accent_color,
-          border_color: normalizedProject.border_color,
-          card_background_color: normalizedProject.card_background_color,
-          overlay_color: normalizedProject.overlay_color,
-          overlay_opacity: normalizedProject.overlay_opacity,
-          video_opacity: normalizedProject.video_opacity,
-        });
+        if (status !== "published") {
+          throw new Error(
+            "កម្មវិធីមង្គលការនេះមិនទាន់បានផ្សព្វផ្សាយជាសាធារណៈទេ។"
+          );
+        }
 
         setProject(normalizedProject);
       } catch (err) {
-        console.error("Public Wedding Error:", err);
+        console.error(
+          "Public Wedding Error:",
+          err
+        );
 
-        if (active) {
-          const statusCode = err.response?.status;
+        if (!isMounted) return;
 
-          if (statusCode === 404) {
-            setError(
-              "Wedding invitation not found or not published."
-            );
-          } else {
-            setError(
-              err.response?.data?.detail ||
-              err.message ||
-              "Unable to load wedding invitation."
-            );
-          }
-        }
+        const serverMessage =
+          err.response?.data?.detail ||
+          err.response?.data?.message ||
+          err.message;
+
+        setError(
+          serverMessage ||
+          "មានបញ្ហាក្នុងការទាញយកទិន្នន័យធៀបអញ្ជើញ។"
+        );
       } finally {
-        if (active) {
+        if (isMounted) {
           setLoading(false);
         }
       }
     };
 
-    if (slug) {
-      fetchWedding();
-    } else {
-      setError("Wedding invitation URL is invalid.");
-      setLoading(false);
-    }
+    fetchWedding();
 
     return () => {
-      active = false;
+      isMounted = false;
     };
   }, [slug]);
 
@@ -430,25 +588,49 @@ export default function PublicWedding() {
       <Box
         sx={{
           minHeight: "100vh",
+          width: "100%",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
           alignItems: "center",
+          justifyContent: "center",
           gap: 2,
-          bgcolor: DEFAULT_DESIGN.background_color,
+          background:
+            "linear-gradient(135deg, #190D18 0%, #38202F 50%, #190D18 100%)",
+          color: "#D4AF37",
+          textAlign: "center",
+          p: 3,
         }}
       >
         <CircularProgress
-          sx={{ color: DEFAULT_DESIGN.accent_color }}
+          size={52}
+          thickness={3}
+          sx={{
+            color: "#D4AF37",
+          }}
         />
 
         <Typography
           sx={{
-            color: DEFAULT_DESIGN.text_color,
-            fontFamily: '"Battambang", sans-serif',
+            fontFamily: "Battambang, sans-serif",
+            fontSize: {
+              xs: "15px",
+              md: "18px",
+            },
+            color: "#FFF4EA",
           }}
         >
-          Loading Khmer Wedding Invitation...
+          សូមមេត្តារង់ចាំ...
+        </Typography>
+
+        <Typography
+          sx={{
+            fontFamily: "Battambang, sans-serif",
+            fontSize: 12,
+            color: "#D4AF37",
+            opacity: 0.8,
+          }}
+        >
+          កំពុងរៀបចំធៀបអញ្ជើញអាពាហ៍ពិពាហ៍
         </Typography>
       </Box>
     );
@@ -464,53 +646,102 @@ export default function PublicWedding() {
         sx={{
           minHeight: "100vh",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
           alignItems: "center",
-          bgcolor: DEFAULT_DESIGN.background_color,
+          justifyContent: "center",
           p: 3,
-          gap: 2,
+          background:
+            "linear-gradient(135deg, #190D18 0%, #38202F 50%, #190D18 100%)",
         }}
       >
-        <Alert
-          severity="error"
+        <Box
           sx={{
             width: "100%",
-            maxWidth: 500,
+            maxWidth: 480,
+            p: {
+              xs: 3,
+              md: 4,
+            },
+            borderRadius: 3,
+            border: "1px solid rgba(212,175,55,0.55)",
+            backgroundColor: "rgba(35,17,30,0.92)",
+            textAlign: "center",
+            boxShadow:
+              "0 15px 50px rgba(0,0,0,0.4)",
           }}
         >
-          {error || "Wedding invitation not found."}
-        </Alert>
+          <Typography
+            sx={{
+              fontSize: 42,
+              color: "#D4AF37",
+              mb: 2,
+            }}
+          >
+            ❀
+          </Typography>
 
-        <Button
-          component={RouterLink}
-          to="/"
-          variant="outlined"
-          sx={{
-            color: DEFAULT_DESIGN.accent_color,
-            borderColor: DEFAULT_DESIGN.accent_color,
-          }}
-        >
-          Back to Home
-        </Button>
+          <Typography
+            sx={{
+              fontFamily: "Moul, Battambang, sans-serif",
+              fontSize: {
+                xs: 17,
+                md: 20,
+              },
+              color: "#D4AF37",
+              mb: 2,
+            }}
+          >
+            មិនអាចបើកធៀបអញ្ជើញបានទេ
+          </Typography>
+
+          <Alert
+            severity="warning"
+            sx={{
+              mb: 3,
+              textAlign: "left",
+              fontFamily: "Battambang, sans-serif",
+            }}
+          >
+            {error || "រកមិនឃើញកម្មវិធីមង្គលការនេះទេ។"}
+          </Alert>
+
+          <Button
+            component={RouterLink}
+            to="/"
+            variant="contained"
+            sx={{
+              px: 4,
+              py: 1.2,
+              borderRadius: 2,
+              color: "#190D18",
+              fontFamily: "Battambang, sans-serif",
+              fontWeight: 700,
+              background:
+                "linear-gradient(135deg, #F5D77A, #D4AF37)",
+              "&:hover": {
+                background:
+                  "linear-gradient(135deg, #D4AF37, #F5D77A)",
+              },
+            }}
+          >
+            ត្រឡប់ទៅទំព័រដើម
+          </Button>
+        </Box>
       </Box>
     );
   }
 
   // =======================================================
-  // SELECT TEMPLATE
-  // =======================================================
-
-  const WeddingTemplate = getWeddingTemplate(project.design);
-
-  // =======================================================
-  // RENDER PUBLIC INVITATION
+  // PUBLIC WEDDING INVITATION
   // =======================================================
 
   return (
-    <WeddingTemplate
-      key={`${project.id}-${project.slug}-${project.design}`}
-      project={project}
+    <KhmerRoyalFloral3D
+      key={`${project.id}-${project.slug}`}
+      wedding={project.wedding}
+      settings={project.settings}
+      events={project.events}
+      gallery={project.gallery}
+      designSettings={project.designSettings}
     />
   );
 }

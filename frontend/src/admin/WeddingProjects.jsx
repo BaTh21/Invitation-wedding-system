@@ -1,21 +1,162 @@
 
 import React, { useCallback, useEffect, useState } from "react";
+
 import {
-  Box, Card, CardContent, Typography, Button, Grid, Stack,
-  CircularProgress, Alert, Chip, IconButton, Tooltip,
+  Box,
+  Card,
+  CardContent,
+  Typography,
+  Button,
+  Grid,
+  Stack,
+  CircularProgress,
+  Alert,
+  Chip,
+  IconButton,
+  Tooltip,
+  Divider,
 } from "@mui/material";
+
 import {
-  Add, Refresh, OpenInNew, ContentCopy, Edit, ArrowBack,
-  Celebration, Link as LinkIcon,
+  Add,
+  Refresh,
+  OpenInNew,
+  ContentCopy,
+  Edit,
+  ArrowBack,
+  Celebration,
+  Link as LinkIcon,
+  CalendarMonth,
+  LocationOn,
+  AutoAwesome,
 } from "@mui/icons-material";
+
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import api from "../api";
+
+// ======================================================
+// KHMER ROYAL FLORAL THEME
+// ======================================================
+
+const COLORS = {
+  background: "#2B101B",
+  backgroundDark: "#1A0911",
+  primary: "#8B1735",
+  secondary: "#D4AF37",
+  accent: "#E8C77A",
+  text: "#F8EED8",
+  card: "#401827",
+  border: "rgba(212,175,55,0.45)",
+  muted: "#C8B89D",
+};
+
+// ======================================================
+// KHMER FLORAL ORNAMENT
+// ======================================================
+
+function KhmerFloralOrnament({ size = 100, opacity = 0.8 }) {
+  return (
+    <Box
+      component="svg"
+      viewBox="0 0 200 200"
+      sx={{
+        width: size,
+        height: size,
+        opacity,
+        overflow: "visible",
+      }}
+    >
+      <g
+        fill="none"
+        stroke={COLORS.secondary}
+        strokeWidth="2"
+        strokeLinecap="round"
+      >
+        <path d="M100 100 C60 75 60 35 100 10 C140 35 140 75 100 100Z" />
+        <path d="M100 100 C125 60 165 60 190 100 C165 140 125 140 100 100Z" />
+        <path d="M100 100 C60 125 60 165 100 190 C140 165 140 125 100 100Z" />
+        <path d="M100 100 C75 60 35 60 10 100 C35 140 75 140 100 100Z" />
+
+        <path d="M100 10 Q80 55 100 100 Q120 55 100 10" />
+        <path d="M190 100 Q145 80 100 100 Q145 120 190 100" />
+        <path d="M100 190 Q80 145 100 100 Q120 145 100 190" />
+        <path d="M10 100 Q55 80 100 100 Q55 120 10 100" />
+
+        <circle cx="100" cy="100" r="18" />
+        <circle cx="100" cy="100" r="7" />
+
+        <path d="M100 30 Q125 50 100 75 Q75 50 100 30Z" />
+        <path d="M170 100 Q150 125 125 100 Q150 75 170 100Z" />
+        <path d="M100 170 Q75 150 100 125 Q125 150 100 170Z" />
+        <path d="M30 100 Q50 75 75 100 Q50 125 30 100Z" />
+      </g>
+    </Box>
+  );
+}
+
+// ======================================================
+// DECORATIVE FRAME
+// ======================================================
+
+function RoyalFrame() {
+  return (
+    <Box
+      sx={{
+        position: "fixed",
+        inset: { xs: 7, md: 13 },
+        border: `1px solid ${COLORS.border}`,
+        borderRadius: "12px",
+        pointerEvents: "none",
+        zIndex: 0,
+        "&::before": {
+          content: '""',
+          position: "absolute",
+          inset: 5,
+          border: "1px solid rgba(212,175,55,0.16)",
+          borderRadius: "8px",
+        },
+      }}
+    >
+      {[
+        { top: -8, left: -8 },
+        { top: -8, right: -8 },
+        { bottom: -8, left: -8 },
+        { bottom: -8, right: -8 },
+      ].map((position, index) => (
+        <Box
+          key={index}
+          sx={{
+            position: "absolute",
+            ...position,
+            width: 24,
+            height: 24,
+            borderTop: index < 2 ? `2px solid ${COLORS.secondary}` : "none",
+            borderBottom: index >= 2 ? `2px solid ${COLORS.secondary}` : "none",
+            borderLeft: index % 2 === 0 ? `2px solid ${COLORS.secondary}` : "none",
+            borderRight: index % 2 === 1 ? `2px solid ${COLORS.secondary}` : "none",
+          }}
+        />
+      ))}
+    </Box>
+  );
+}
+
+// ======================================================
+// MAIN COMPONENT
+// ======================================================
 
 export default function WeddingProjects() {
   const navigate = useNavigate();
+
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [copyingId, setCopyingId] = useState(null);
+
+  // ----------------------------------------------------
+  // LOAD PROJECTS
+  // ----------------------------------------------------
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -24,12 +165,18 @@ export default function WeddingProjects() {
     try {
       const response = await api.get("/projects/");
       const data = response.data;
-      setProjects(Array.isArray(data) ? data : data.projects || []);
+
+      setProjects(
+        Array.isArray(data)
+          ? data
+          : data.projects || []
+      );
     } catch (err) {
       console.error("Load projects error:", err);
+
       setError(
         err.response?.data?.detail ||
-        "Unable to load wedding projects. Please check the backend API."
+          "Unable to load wedding projects. Please check the backend API."
       );
     } finally {
       setLoading(false);
@@ -40,218 +187,820 @@ export default function WeddingProjects() {
     loadProjects();
   }, [loadProjects]);
 
-  const getInvitationUrl = (slug) =>
-    `${window.location.origin}/w/${slug}`;
+  // ----------------------------------------------------
+  // INVITATION URL
+  // ----------------------------------------------------
 
-  const copyUrl = async (slug) => {
+  const getInvitationUrl = (slug) =>
+    `${window.location.origin}/w/${encodeURIComponent(slug || "")}`;
+
+  const copyUrl = async (slug, projectId) => {
+    if (!slug) {
+      setError("This project does not have an invitation URL yet.");
+      return;
+    }
+
+    const url = getInvitationUrl(slug);
+
     try {
-      await navigator.clipboard.writeText(getInvitationUrl(slug));
-      alert("Invitation URL copied!");
+      setCopyingId(projectId);
+      await navigator.clipboard.writeText(url);
+      window.alert("Invitation URL copied!");
     } catch {
-      alert(getInvitationUrl(slug));
+      window.prompt("Copy invitation URL:", url);
+    } finally {
+      setCopyingId(null);
     }
   };
 
+  // ----------------------------------------------------
+  // PROJECT STATISTICS
+  // ----------------------------------------------------
+
+  const totalProjects = projects.length;
+
+  const publishedProjects = projects.filter(
+    (project) => project.status === "published"
+  ).length;
+
+  const draftProjects = projects.filter(
+    (project) => project.status !== "published"
+  ).length;
+
+  // ----------------------------------------------------
+  // RENDER
+  // ----------------------------------------------------
+
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "#f8f5f0", p: { xs: 2, md: 4 } }}>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        justifyContent="space-between"
-        alignItems={{ xs: "stretch", sm: "center" }}
-        spacing={2}
-        mb={4}
+    <Box
+      sx={{
+        minHeight: "100vh",
+        width: "100%",
+        position: "relative",
+        overflow: "hidden",
+        bgcolor: COLORS.background,
+        background: `
+          radial-gradient(ellipse at top left, rgba(139,23,53,0.35), transparent 45%),
+          radial-gradient(ellipse at bottom right, rgba(212,175,55,0.10), transparent 40%),
+          linear-gradient(135deg, ${COLORS.backgroundDark}, ${COLORS.background} 55%, #351321)
+        `,
+        p: { xs: 2, sm: 3, md: 5 },
+        color: COLORS.text,
+      }}
+    >
+      <RoyalFrame />
+
+      {/* Background Ornaments */}
+      <Box
+        sx={{
+          position: "absolute",
+          top: 20,
+          right: -35,
+          pointerEvents: "none",
+          zIndex: 0,
+        }}
       >
-        <Box>
-          <Button
-            startIcon={<ArrowBack />}
-            onClick={() => navigate("/admin/dashboard")}
-            sx={{ color: "#8b5e3c", mb: 1 }}
-          >
-            Back to Dashboard
-          </Button>
+        <KhmerFloralOrnament size={220} opacity={0.08} />
+      </Box>
 
-          <Stack direction="row" spacing={1} alignItems="center">
-            <Celebration sx={{ color: "#a67c45", fontSize: 34 }} />
-            <Typography variant="h4" fontWeight="bold" color="#6d343b">
-              Wedding Projects
-            </Typography>
-          </Stack>
+      <Box
+        sx={{
+          position: "absolute",
+          bottom: 20,
+          left: -45,
+          pointerEvents: "none",
+          zIndex: 0,
+        }}
+      >
+        <KhmerFloralOrnament size={200} opacity={0.07} />
+      </Box>
 
-          <Typography color="text.secondary" mt={1}>
-            Manage all your wedding invitation websites
-          </Typography>
-        </Box>
+      <Box
+        sx={{
+          position: "relative",
+          zIndex: 1,
+          maxWidth: 1600,
+          mx: "auto",
+        }}
+      >
+        {/* ============================================ */}
+        {/* HEADER */}
+        {/* ============================================ */}
 
-        <Stack direction="row" spacing={1}>
-          <Tooltip title="Refresh">
-            <span>
-              <IconButton
-                onClick={loadProjects}
-                disabled={loading}
-                sx={{ bgcolor: "#fff", border: "1px solid #eadcc8" }}
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          justifyContent="space-between"
+          alignItems={{ xs: "stretch", md: "center" }}
+          spacing={3}
+          mb={4}
+        >
+          <Box>
+            <Button
+              startIcon={<ArrowBack />}
+              onClick={() => navigate("/admin/dashboard")}
+              sx={{
+                color: COLORS.accent,
+                mb: 2,
+                px: 0,
+                "&:hover": {
+                  bgcolor: "rgba(212,175,55,0.08)",
+                },
+              }}
+            >
+              Back to Dashboard
+            </Button>
+
+            <Stack
+              direction="row"
+              spacing={1.5}
+              alignItems="center"
+            >
+              <Box
+                sx={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: "50%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background:
+                    "linear-gradient(145deg, #D4AF37, #9C7220)",
+                  boxShadow: "0 5px 20px rgba(212,175,55,0.25)",
+                }}
               >
-                <Refresh />
-              </IconButton>
-            </span>
-          </Tooltip>
+                <Celebration
+                  sx={{
+                    color: COLORS.backgroundDark,
+                    fontSize: 29,
+                  }}
+                />
+              </Box>
 
-          <Button
-            variant="contained"
-            startIcon={<Add />}
-            onClick={() => navigate("/admin/projects/create")}
-            sx={{
-              bgcolor: "#6d343b",
-              "&:hover": { bgcolor: "#51262c" },
-            }}
+              <Box>
+                <Typography
+                  variant="h4"
+                  sx={{
+                    fontWeight: 800,
+                    color: COLORS.accent,
+                    letterSpacing: 0.5,
+                    fontFamily: "'Playfair Display', serif",
+                    fontSize: { xs: 26, sm: 32, md: 36 },
+                  }}
+                >
+                  Wedding Projects
+                </Typography>
+
+                <Typography
+                  sx={{
+                    color: COLORS.muted,
+                    fontSize: 13,
+                    letterSpacing: 1.3,
+                    mt: 0.3,
+                  }}
+                >
+                  KHMER ROYAL WEDDING MANAGEMENT
+                </Typography>
+              </Box>
+            </Stack>
+
+            <Typography
+              sx={{
+                color: COLORS.muted,
+                mt: 2,
+                fontSize: 14,
+              }}
+            >
+              Manage all your wedding invitation websites in one place.
+            </Typography>
+          </Box>
+
+          <Stack
+            direction="row"
+            spacing={1.5}
+            alignItems="center"
           >
-            Create Project
-          </Button>
-        </Stack>
-      </Stack>
+            <Tooltip title="Refresh Projects">
+              <span>
+                <IconButton
+                  onClick={loadProjects}
+                  disabled={loading}
+                  sx={{
+                    width: 45,
+                    height: 45,
+                    color: COLORS.accent,
+                    bgcolor: "rgba(212,175,55,0.08)",
+                    border: `1px solid ${COLORS.border}`,
+                    "&:hover": {
+                      bgcolor: "rgba(212,175,55,0.18)",
+                    },
+                  }}
+                >
+                  <Refresh />
+                </IconButton>
+              </span>
+            </Tooltip>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 3 }}>
-          {error}
-        </Alert>
-      )}
-
-      {loading ? (
-        <Box sx={{ py: 8, textAlign: "center" }}>
-          <CircularProgress sx={{ color: "#a67c45" }} />
-          <Typography color="text.secondary" mt={2}>
-            Loading wedding projects...
-          </Typography>
-        </Box>
-      ) : projects.length === 0 ? (
-        <Card sx={{ border: "1px solid #eadcc8", borderRadius: 3 }}>
-          <CardContent sx={{ textAlign: "center", py: 8 }}>
-            <Celebration sx={{ fontSize: 60, color: "#c5a36b" }} />
-            <Typography variant="h5" color="#6d343b" fontWeight="bold" mt={2}>
-              No Wedding Projects Yet
-            </Typography>
-            <Typography color="text.secondary" mt={1} mb={3}>
-              Create your first wedding invitation project.
-            </Typography>
             <Button
               variant="contained"
               startIcon={<Add />}
               onClick={() => navigate("/admin/projects/create")}
-              sx={{ bgcolor: "#6d343b" }}
+              sx={{
+                minHeight: 45,
+                px: 3,
+                borderRadius: 2,
+                color: COLORS.backgroundDark,
+                fontWeight: 800,
+                background:
+                  "linear-gradient(135deg, #E8C77A, #D4AF37)",
+                boxShadow: "0 5px 18px rgba(212,175,55,0.18)",
+                "&:hover": {
+                  background:
+                    "linear-gradient(135deg, #F3D996, #C49A2E)",
+                  transform: "translateY(-2px)",
+                },
+                transition: "0.25s",
+              }}
             >
-              Create First Project
+              Create Project
             </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <Grid container spacing={3}>
-          {projects.map((project) => (
-            <Grid item xs={12} sm={6} lg={4} key={project.id}>
+          </Stack>
+        </Stack>
+
+        {/* ============================================ */}
+        {/* DECORATIVE DIVIDER */}
+        {/* ============================================ */}
+
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={2}
+          mb={4}
+        >
+          <Divider sx={{ flex: 1, borderColor: COLORS.border }} />
+          <KhmerFloralOrnament size={34} />
+          <Divider sx={{ flex: 1, borderColor: COLORS.border }} />
+        </Stack>
+
+        {/* ============================================ */}
+        {/* STATISTICS */}
+        {/* ============================================ */}
+
+        <Grid container spacing={2.5} mb={4}>
+          {[
+            {
+              title: "Total Projects",
+              value: totalProjects,
+              icon: <Celebration />,
+            },
+            {
+              title: "Published",
+              value: publishedProjects,
+              icon: <OpenInNew />,
+            },
+            {
+              title: "Draft Projects",
+              value: draftProjects,
+              icon: <Edit />,
+            },
+          ].map((item, index) => (
+            <Grid size={{ xs: 12, sm: 4 }} key={item.title}>
               <Card
-                elevation={0}
+                component={motion.div}
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
                 sx={{
                   height: "100%",
                   borderRadius: 3,
-                  border: "1px solid #eadcc8",
-                  transition: "0.25s",
-                  "&:hover": {
-                    transform: "translateY(-4px)",
-                    boxShadow: "0 12px 28px rgba(109,52,59,0.10)",
-                  },
+                  background:
+                    "linear-gradient(145deg, rgba(92,31,53,0.92), rgba(48,17,30,0.96))",
+                  border: `1px solid ${COLORS.border}`,
+                  boxShadow: "0 8px 25px rgba(0,0,0,0.18)",
                 }}
               >
-                <CardContent sx={{ p: 3 }}>
+                <CardContent sx={{ p: 2.5 }}>
                   <Stack
                     direction="row"
                     justifyContent="space-between"
-                    alignItems="flex-start"
+                    alignItems="center"
                   >
-                    <Celebration sx={{ color: "#a67c45", fontSize: 32 }} />
-                    <Chip
-                      size="small"
-                      label={project.status || "draft"}
-                      color={project.status === "published" ? "success" : "default"}
-                    />
-                  </Stack>
-
-                  <Typography
-                    variant="h6"
-                    fontWeight="bold"
-                    color="#6d343b"
-                    mt={2}
-                  >
-                    {project.groom_name} & {project.bride_name}
-                  </Typography>
-
-                  <Typography color="text.secondary" variant="body2" mt={1}>
-                    {project.wedding_date || "Wedding date not set"}
-                  </Typography>
-
-                  <Typography color="text.secondary" variant="body2">
-                    {project.venue || "Venue not set"}
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      mt: 2,
-                      p: 1.5,
-                      borderRadius: 2,
-                      bgcolor: "#f8f5f0",
-                      overflowWrap: "anywhere",
-                    }}
-                  >
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <LinkIcon sx={{ color: "#a67c45", fontSize: 18 }} />
-                      <Typography variant="body2" color="#6d343b">
-                        /w/{project.slug}
+                    <Box>
+                      <Typography
+                        sx={{
+                          color: COLORS.muted,
+                          fontSize: 13,
+                        }}
+                      >
+                        {item.title}
                       </Typography>
-                      <Box sx={{ flexGrow: 1 }} />
-                      <Tooltip title="Copy invitation URL">
-                        <IconButton
-                          size="small"
-                          onClick={() => copyUrl(project.slug)}
-                        >
-                          <ContentCopy fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </Box>
 
-                  <Stack direction="row" spacing={1} mt={2}>
-                    <Button
-                      fullWidth
-                      size="small"
-                      variant="outlined"
-                      startIcon={<Edit />}
-                      onClick={() =>
-                        navigate(`/admin/projects/${project.id}/edit`)
-                      }
-                      sx={{ borderColor: "#a67c45", color: "#6d343b" }}
-                    >
-                      Edit
-                    </Button>
+                      <Typography
+                        variant="h4"
+                        sx={{
+                          color: COLORS.accent,
+                          fontWeight: 800,
+                          mt: 0.5,
+                        }}
+                      >
+                        {item.value}
+                      </Typography>
+                    </Box>
 
-                    <Button
-                      fullWidth
-                      size="small"
-                      variant="contained"
-                      endIcon={<OpenInNew />}
-                      onClick={() =>
-                        window.open(getInvitationUrl(project.slug), "_blank")
-                      }
+                    <Box
                       sx={{
-                        bgcolor: "#6d343b",
-                        "&:hover": { bgcolor: "#51262c" },
+                        width: 46,
+                        height: 46,
+                        borderRadius: 2,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: COLORS.secondary,
+                        bgcolor: "rgba(212,175,55,0.12)",
+                        border: `1px solid ${COLORS.border}`,
                       }}
                     >
-                      Preview
-                    </Button>
+                      {item.icon}
+                    </Box>
                   </Stack>
                 </CardContent>
               </Card>
             </Grid>
           ))}
         </Grid>
-      )}
+
+        {/* ============================================ */}
+        {/* ERROR MESSAGE */}
+        {/* ============================================ */}
+
+        {error && (
+          <Alert
+            severity="error"
+            onClose={() => setError("")}
+            sx={{
+              mb: 3,
+              borderRadius: 2,
+            }}
+          >
+            {error}
+          </Alert>
+        )}
+
+        {/* ============================================ */}
+        {/* LOADING */}
+        {/* ============================================ */}
+
+        {loading ? (
+          <Box
+            sx={{
+              py: 12,
+              textAlign: "center",
+              border: `1px solid ${COLORS.border}`,
+              borderRadius: 3,
+              bgcolor: "rgba(64,24,39,0.5)",
+            }}
+          >
+            <CircularProgress
+              size={45}
+              thickness={4}
+              sx={{ color: COLORS.secondary }}
+            />
+
+            <Typography
+              sx={{
+                color: COLORS.muted,
+                mt: 2,
+              }}
+            >
+              Loading wedding projects...
+            </Typography>
+          </Box>
+        ) : projects.length === 0 ? (
+          /* ========================================== */
+          /* EMPTY STATE */
+          /* ========================================== */
+
+          <Card
+            sx={{
+              borderRadius: 4,
+              background:
+                "linear-gradient(145deg, rgba(92,31,53,0.88), rgba(35,12,22,0.96))",
+              border: `1px solid ${COLORS.border}`,
+              overflow: "hidden",
+            }}
+          >
+            <CardContent
+              sx={{
+                textAlign: "center",
+                py: { xs: 7, md: 10 },
+                px: 3,
+              }}
+            >
+              <KhmerFloralOrnament size={90} opacity={0.9} />
+
+              <Typography
+                variant="h5"
+                sx={{
+                  color: COLORS.accent,
+                  fontWeight: 800,
+                  mt: 2,
+                  fontFamily: "'Playfair Display', serif",
+                }}
+              >
+                No Wedding Projects Yet
+              </Typography>
+
+              <Typography
+                sx={{
+                  color: COLORS.muted,
+                  mt: 1,
+                  mb: 3,
+                }}
+              >
+                Create your first Khmer wedding invitation project.
+              </Typography>
+
+              <Button
+                variant="contained"
+                startIcon={<Add />}
+                onClick={() => navigate("/admin/projects/create")}
+                sx={{
+                  px: 4,
+                  py: 1.3,
+                  borderRadius: 2,
+                  fontWeight: 800,
+                  color: COLORS.backgroundDark,
+                  background:
+                    "linear-gradient(135deg, #E8C77A, #D4AF37)",
+                  "&:hover": {
+                    background: "#E8C77A",
+                  },
+                }}
+              >
+                Create First Project
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          /* ========================================== */
+          /* PROJECT CARDS */
+          /* ========================================== */
+
+          <Grid container spacing={3}>
+            {projects.map((project, index) => {
+              const isPublished = project.status === "published";
+
+              return (
+                <Grid
+                  size={{ xs: 12, sm: 6, lg: 4 }}
+                  key={project.id}
+                >
+                  <Card
+                    component={motion.div}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(index * 0.06, 0.4) }}
+                    elevation={0}
+                    sx={{
+                      height: "100%",
+                      minHeight: 340,
+                      display: "flex",
+                      flexDirection: "column",
+                      borderRadius: 3,
+                      overflow: "hidden",
+                      position: "relative",
+                      background:
+                        "linear-gradient(145deg, #4A1D30, #2B101B 80%)",
+                      border: `1px solid ${COLORS.border}`,
+                      transition: "all 0.3s ease",
+                      "&:hover": {
+                        transform: "translateY(-6px)",
+                        borderColor: COLORS.secondary,
+                        boxShadow:
+                          "0 15px 35px rgba(0,0,0,0.35), 0 0 18px rgba(212,175,55,0.10)",
+                      },
+                    }}
+                  >
+                    {/* Card Top Gold Line */}
+                    <Box
+                      sx={{
+                        height: 3,
+                        background:
+                          "linear-gradient(90deg, transparent, #D4AF37, #F5DE9A, #D4AF37, transparent)",
+                      }}
+                    />
+
+                    <CardContent
+                      sx={{
+                        p: 3,
+                        display: "flex",
+                        flexDirection: "column",
+                        flexGrow: 1,
+                      }}
+                    >
+                      {/* Card Header */}
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="center"
+                      >
+                        <Box
+                          sx={{
+                            width: 45,
+                            height: 45,
+                            borderRadius: "50%",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            background:
+                              "linear-gradient(145deg, #D4AF37, #9C7220)",
+                          }}
+                        >
+                          <Celebration
+                            sx={{
+                              color: COLORS.backgroundDark,
+                              fontSize: 25,
+                            }}
+                          />
+                        </Box>
+
+                        <Chip
+                          size="small"
+                          label={project.status || "draft"}
+                          sx={{
+                            textTransform: "capitalize",
+                            fontWeight: 700,
+                            color: isPublished ? "#B9E8C5" : COLORS.accent,
+                            bgcolor: isPublished
+                              ? "rgba(46,125,50,0.18)"
+                              : "rgba(212,175,55,0.12)",
+                            border: `1px solid ${
+                              isPublished
+                                ? "rgba(129,199,132,0.45)"
+                                : COLORS.border
+                            }`,
+                          }}
+                        />
+                      </Stack>
+
+                      {/* Couple Names */}
+                      <Typography
+                        variant="h6"
+                        sx={{
+                          color: COLORS.accent,
+                          fontWeight: 800,
+                          mt: 2.5,
+                          fontFamily: "'Playfair Display', serif",
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {project.groom_name || "Groom"} &{" "}
+                        {project.bride_name || "Bride"}
+                      </Typography>
+
+                      <Typography
+                        sx={{
+                          color: COLORS.muted,
+                          fontSize: 12,
+                          mt: 0.5,
+                        }}
+                      >
+                        PROJECT ID: {project.id}
+                      </Typography>
+
+                      <Divider
+                        sx={{
+                          my: 2,
+                          borderColor: "rgba(212,175,55,0.20)",
+                        }}
+                      />
+
+                      {/* Wedding Information */}
+                      <Stack spacing={1.3}>
+                        <Stack
+                          direction="row"
+                          spacing={1.2}
+                          alignItems="center"
+                        >
+                          <CalendarMonth
+                            sx={{
+                              color: COLORS.secondary,
+                              fontSize: 19,
+                            }}
+                          />
+
+                          <Typography
+                            variant="body2"
+                            sx={{ color: COLORS.text }}
+                          >
+                            {project.wedding_date || "Wedding date not set"}
+                            {project.wedding_time
+                              ? ` · ${project.wedding_time}`
+                              : ""}
+                          </Typography>
+                        </Stack>
+
+                        <Stack
+                          direction="row"
+                          spacing={1.2}
+                          alignItems="center"
+                        >
+                          <LocationOn
+                            sx={{
+                              color: COLORS.secondary,
+                              fontSize: 19,
+                            }}
+                          />
+
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: COLORS.text,
+                              overflowWrap: "anywhere",
+                            }}
+                          >
+                            {project.venue || "Venue not set"}
+                          </Typography>
+                        </Stack>
+                      </Stack>
+
+                      {/* Invitation URL */}
+                      <Box
+                        sx={{
+                          mt: 2.5,
+                          p: 1.5,
+                          borderRadius: 2,
+                          bgcolor: "rgba(26,9,17,0.65)",
+                          border: "1px solid rgba(212,175,55,0.22)",
+                        }}
+                      >
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          alignItems="center"
+                        >
+                          <LinkIcon
+                            sx={{
+                              color: COLORS.secondary,
+                              fontSize: 18,
+                              flexShrink: 0,
+                            }}
+                          />
+
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: COLORS.accent,
+                              overflowWrap: "anywhere",
+                              flex: 1,
+                              fontSize: 12,
+                            }}
+                          >
+                            {project.slug
+                              ? `/w/${project.slug}`
+                              : "Invitation URL not available"}
+                          </Typography>
+
+                          <Tooltip title="Copy Invitation URL">
+                            <span>
+                              <IconButton
+                                size="small"
+                                disabled={!project.slug || copyingId === project.id}
+                                onClick={() =>
+                                  copyUrl(project.slug, project.id)
+                                }
+                                sx={{
+                                  color: COLORS.secondary,
+                                  "&:hover": {
+                                    bgcolor: "rgba(212,175,55,0.15)",
+                                  },
+                                }}
+                              >
+                                {copyingId === project.id ? (
+                                  <CircularProgress
+                                    size={16}
+                                    sx={{ color: COLORS.secondary }}
+                                  />
+                                ) : (
+                                  <ContentCopy fontSize="small" />
+                                )}
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </Stack>
+                      </Box>
+
+                      {/* Actions */}
+                      <Stack
+                        direction="row"
+                        spacing={1.2}
+                        mt="auto"
+                        pt={2.5}
+                      >
+                        <Button
+                          fullWidth
+                          size="small"
+                          variant="outlined"
+                          startIcon={<Edit />}
+                          onClick={() =>
+                            navigate(`/admin/projects/${project.id}/edit`)
+                          }
+                          sx={{
+                            minHeight: 38,
+                            borderRadius: 2,
+                            borderColor: COLORS.secondary,
+                            color: COLORS.accent,
+                            fontWeight: 700,
+                            "&:hover": {
+                              borderColor: COLORS.accent,
+                              bgcolor: "rgba(212,175,55,0.10)",
+                            },
+                          }}
+                        >
+                          Edit
+                        </Button>
+
+                        <Button
+                          fullWidth
+                          size="small"
+                          variant="contained"
+                          endIcon={<OpenInNew />}
+                          disabled={!project.slug}
+                          onClick={() =>
+                            window.open(
+                              getInvitationUrl(project.slug),
+                              "_blank",
+                              "noopener,noreferrer"
+                            )
+                          }
+                          sx={{
+                            minHeight: 38,
+                            borderRadius: 2,
+                            color: COLORS.backgroundDark,
+                            fontWeight: 800,
+                            background:
+                              "linear-gradient(135deg, #E8C77A, #D4AF37)",
+                            "&:hover": {
+                              background: "#E8C77A",
+                            },
+                            "&.Mui-disabled": {
+                              color: "rgba(255,255,255,0.35)",
+                              background: "rgba(255,255,255,0.08)",
+                            },
+                          }}
+                        >
+                          Preview
+                        </Button>
+                      </Stack>
+                    </CardContent>
+                  </Card>
+                </Grid>
+              );
+            })}
+          </Grid>
+        )}
+
+        {/* ============================================ */}
+        {/* FOOTER */}
+        {/* ============================================ */}
+
+        <Box sx={{ mt: 6, pb: 2 }}>
+          <Stack
+            direction="row"
+            alignItems="center"
+            justifyContent="center"
+            spacing={1.5}
+          >
+            <Divider sx={{ width: 55, borderColor: COLORS.border }} />
+
+            <AutoAwesome
+              sx={{
+                color: COLORS.secondary,
+                fontSize: 17,
+              }}
+            />
+
+            <Typography
+              sx={{
+                color: COLORS.muted,
+                fontSize: 11,
+                letterSpacing: 2,
+                textAlign: "center",
+              }}
+            >
+              KHMER ROYAL WEDDING SYSTEM
+            </Typography>
+
+            <AutoAwesome
+              sx={{
+                color: COLORS.secondary,
+                fontSize: 17,
+              }}
+            />
+
+            <Divider sx={{ width: 55, borderColor: COLORS.border }} />
+          </Stack>
+        </Box>
+      </Box>
     </Box>
   );
 }
