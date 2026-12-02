@@ -1,32 +1,68 @@
 
 import axios from "axios";
 
+// ==========================================
+// API BASE URL
+// ==========================================
+
+const LOCAL_API_URL = "http://127.0.0.1:8000/api";
+
+const SERVER_API_URL =
+  "https://invitation-wedding-bswv.onrender.com/api";
+
+// Automatically select API URL
+const API_URL = import.meta.env.VITE_API_URL
+  ? import.meta.env.VITE_API_URL
+  : import.meta.env.PROD
+    ? SERVER_API_URL
+    : LOCAL_API_URL;
+
+// ==========================================
+// AXIOS INSTANCE
+// ==========================================
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api",
+  baseURL: API_URL,
   headers: {
     "Content-Type": "application/json",
   },
+  timeout: 30000,
 });
 
-// Attach JWT token automatically
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("admin_token");
+// ==========================================
+// ATTACH JWT TOKEN
+// ==========================================
 
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("admin_token");
 
-  return config;
-});
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
 
-// Handle expired or invalid token
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// ==========================================
+// HANDLE AUTHENTICATION ERRORS
+// ==========================================
+
 api.interceptors.response.use(
   (response) => response,
+
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem("admin_token");
 
-      if (window.location.pathname.startsWith("/admin")) {
+      const currentPath = window.location.pathname;
+
+      if (
+        currentPath.startsWith("/admin") &&
+        currentPath !== "/admin/login"
+      ) {
         window.location.href = "/admin/login";
       }
     }
