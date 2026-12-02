@@ -21,20 +21,24 @@ from app.routers import (
 )
 
 
+# ==========================================
+# APPLICATION LIFESPAN
+# ==========================================
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
     print("[STARTUP] Initializing database...")
 
-    # 1. Create base database tables.
+    # 1. Create base database tables
     await init_db()
 
-    # 2. Add missing columns and indexes.
+    # 2. Run database migrations
     await run_migrations()
 
     print("[STARTUP] Database initialization completed.")
 
-    # 3. Create default Super Admin if it does not exist.
+    # 3. Create default Super Admin
     admin_email = settings.admin_email.lower().strip()
 
     existing = rows_as_dicts(
@@ -72,6 +76,10 @@ async def lifespan(app: FastAPI):
     print("[SHUTDOWN] Khmer Wedding API stopped.")
 
 
+# ==========================================
+# FASTAPI APPLICATION
+# ==========================================
+
 app = FastAPI(
     title="Khmer Wedding System API",
     description="Khmer Wedding Multi-Project Management System",
@@ -80,20 +88,48 @@ app = FastAPI(
 )
 
 
-# CORS
+# ==========================================
+# CORS CONFIGURATION
+# ==========================================
+
+ALLOWED_ORIGINS = [
+    # Local development
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+
+    # Vercel production
+    "https://invitation-wedding-system.vercel.app",
+
+    # Additional frontend URL from settings
+    settings.frontend_url,
+]
+
+# Remove duplicates and empty values
+ALLOWED_ORIGINS = list(
+    dict.fromkeys(
+        origin.rstrip("/")
+        for origin in ALLOWED_ORIGINS
+        if origin and origin.strip()
+    )
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        settings.frontend_url,
-        "http://localhost:5173","https://invitation-wedding-bswv.onrender.com",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
+
+    # Allow Vercel preview deployments
+    allow_origin_regex=r"https://.*\.vercel\.app",
+
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# API Routers
+# ==========================================
+# API ROUTERS
+# ==========================================
+
 app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
@@ -105,6 +141,10 @@ app.include_router(gallery.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 
 
+# ==========================================
+# ROOT ENDPOINT
+# ==========================================
+
 @app.get("/")
 async def root():
     return {
@@ -112,6 +152,10 @@ async def root():
         "version": "1.0.0",
     }
 
+
+# ==========================================
+# HEALTH CHECK
+# ==========================================
 
 @app.get("/health")
 async def health():
