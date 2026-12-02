@@ -85,7 +85,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         settings.frontend_url,
-        "http://localhost:5173",
+        "http://localhost:5173","https://invitation-wedding-bswv.onrender.com",
     ],
     allow_credentials=True,
     allow_methods=["*"],
