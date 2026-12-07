@@ -17,6 +17,10 @@ import {
   Dialog,
   DialogContent,
   useMediaQuery,
+  TextField,
+  MenuItem,
+  Alert,
+  CircularProgress,
 } from "@mui/material";
 
 import {
@@ -32,10 +36,13 @@ import {
   Menu,
   Phone,
   OpenInNew,
+  Send,
+  CheckCircle,
 } from "@mui/icons-material";
 
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@mui/material/styles";
+import api from "../api";
 
 // =========================================================
 // DEFAULT DESIGN
@@ -278,6 +285,32 @@ const themeFonts = `
   backdrop-filter: blur(12px);
 }
 
+.khmer-royal-root .royal-field .MuiInputBase-root {
+  color: #F8EED8;
+  font-family: 'Battambang', serif;
+}
+
+.khmer-royal-root .royal-field .MuiInputLabel-root {
+  color: #E8C77A;
+  font-family: 'Battambang', serif;
+}
+
+.khmer-royal-root .royal-field .MuiOutlinedInput-notchedOutline {
+  border-color: rgba(212,175,55,.55);
+}
+
+.khmer-royal-root .royal-field .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline {
+  border-color: #D4AF37;
+}
+
+.khmer-royal-root .royal-field .MuiSvgIcon-root {
+  color: #D4AF37;
+}
+
+.khmer-royal-root .royal-field .MuiFormLabel-root.Mui-focused {
+  color: #D4AF37;
+}
+
 @media (max-width:600px) {
   .khmer-royal-root .royal-section {
     padding: 60px 0;
@@ -321,9 +354,7 @@ const getValue = (...values) => {
 const normalizeOpacity = (value, fallback = 0.5) => {
   const number = Number(value);
 
-  if (!Number.isFinite(number)) {
-    return fallback;
-  }
+  if (!Number.isFinite(number)) return fallback;
 
   return Math.min(1, Math.max(0, number));
 };
@@ -331,9 +362,7 @@ const normalizeOpacity = (value, fallback = 0.5) => {
 const normalizeDensity = (value, fallback = 7) => {
   const number = Number(value);
 
-  if (!Number.isFinite(number)) {
-    return fallback;
-  }
+  if (!Number.isFinite(number)) return fallback;
 
   return Math.min(25, Math.max(0, Math.round(number)));
 };
@@ -347,9 +376,7 @@ const normalizeBoolean = (value, fallback = true) => {
     return fallback;
   }
 
-  if (typeof value === "boolean") {
-    return value;
-  }
+  if (typeof value === "boolean") return value;
 
   return [
     "true",
@@ -360,9 +387,7 @@ const normalizeBoolean = (value, fallback = true) => {
 };
 
 const isValidUrl = (value) => {
-  if (!value || typeof value !== "string") {
-    return false;
-  }
+  if (!value || typeof value !== "string") return false;
 
   const trimmed = value.trim();
 
@@ -376,19 +401,14 @@ const isValidUrl = (value) => {
   try {
     const url = new URL(trimmed);
 
-    return [
-      "http:",
-      "https:",
-    ].includes(url.protocol);
+    return ["http:", "https:"].includes(url.protocol);
   } catch {
     return false;
   }
 };
 
 const getImageUrl = (value) => {
-  if (!value) {
-    return "";
-  }
+  if (!value) return "";
 
   const url = typeof value === "string"
     ? value
@@ -401,9 +421,7 @@ const getImageUrl = (value) => {
       ""
     );
 
-  if (typeof url !== "string") {
-    return "";
-  }
+  if (typeof url !== "string") return "";
 
   const trimmed = url.trim();
 
@@ -411,9 +429,7 @@ const getImageUrl = (value) => {
 };
 
 const formatDate = (value) => {
-  if (!value) {
-    return "";
-  }
+  if (!value) return "";
 
   const date = new Date(value);
 
@@ -439,16 +455,12 @@ const normalizeImages = (...sources) => {
   const seen = new Set();
 
   sources.forEach((source) => {
-    if (!Array.isArray(source)) {
-      return;
-    }
+    if (!Array.isArray(source)) return;
 
     source.forEach((item, index) => {
       const imageUrl = getImageUrl(item);
 
-      if (!imageUrl || seen.has(imageUrl)) {
-        return;
-      }
+      if (!imageUrl || seen.has(imageUrl)) return;
 
       seen.add(imageUrl);
 
@@ -530,12 +542,7 @@ function FloralOrnament({
         <path d="M80 145 C105 150 118 140 125 125" />
       </g>
 
-      <circle
-        cx="80"
-        cy="80"
-        r="4"
-        fill={color}
-      />
+      <circle cx="80" cy="80" r="4" fill={color} />
     </svg>
   );
 }
@@ -599,8 +606,7 @@ function GoldDivider() {
         sx={{
           width: 65,
           height: "1px",
-          background:
-            "linear-gradient(90deg,transparent,#D4AF37)",
+          background: "linear-gradient(90deg,transparent,#D4AF37)",
         }}
       />
 
@@ -610,8 +616,7 @@ function GoldDivider() {
         sx={{
           width: 65,
           height: "1px",
-          background:
-            "linear-gradient(90deg,#D4AF37,transparent)",
+          background: "linear-gradient(90deg,#D4AF37,transparent)",
         }}
       />
     </Box>
@@ -682,22 +687,17 @@ function FloatingFlowers({
 }) {
   const flowers = useMemo(
     () =>
-      Array.from(
-        { length: density },
-        (_, index) => ({
-          id: index,
-          left: `${(index * 17 + 7) % 100}%`,
-          duration: 9 + (index % 5) * 2,
-          delay: index * 0.8,
-          size: 12 + (index % 4) * 5,
-        })
-      ),
+      Array.from({ length: density }, (_, index) => ({
+        id: index,
+        left: `${(index * 17 + 7) % 100}%`,
+        duration: 9 + (index % 5) * 2,
+        delay: index * 0.8,
+        size: 12 + (index % 4) * 5,
+      })),
     [density]
   );
 
-  if (!enabled || density <= 0) {
-    return null;
-  }
+  if (!enabled || density <= 0) return null;
 
   return (
     <Box
@@ -718,11 +718,7 @@ function FloatingFlowers({
             color,
             fontSize: flower.size,
           }}
-          initial={{
-            y: -40,
-            opacity: 0,
-            rotate: 0,
-          }}
+          initial={{ y: -40, opacity: 0, rotate: 0 }}
           animate={{
             y: "110vh",
             opacity: [0, 0.8, 0.8, 0],
@@ -811,6 +807,14 @@ export default function KhmerRoyalFloral3D({
   publicImages = [],
   designSettings = {},
   wedding = {},
+
+  // PERSONAL INVITATION PROPS
+  guest = null,
+  invitationGuest = null,
+  invitationToken = "",
+  weddingSlug = "",
+  weddingId = null,
+  isPersonalInvitation = false,
 }) {
   const theme = useTheme();
 
@@ -828,6 +832,47 @@ export default function KhmerRoyalFloral3D({
   const [selectedImage, setSelectedImage] = useState(null);
   const [audioError, setAudioError] = useState(false);
   const [countdownNow, setCountdownNow] = useState(new Date());
+
+  // RSVP STATES
+  const [rsvpAttendance, setRsvpAttendance] = useState("yes");
+  const [rsvpGuestsCount, setRsvpGuestsCount] = useState(1);
+  const [rsvpMessage, setRsvpMessage] = useState("");
+  const [rsvpLoading, setRsvpLoading] = useState(false);
+  const [rsvpSuccess, setRsvpSuccess] = useState("");
+  const [rsvpError, setRsvpError] = useState("");
+  const [rsvpSubmitted, setRsvpSubmitted] = useState(false);
+
+  // =======================================================
+  // PERSONAL GUEST
+  // =======================================================
+
+  const currentGuest = invitationGuest || guest || null;
+
+  const guestName = getValue(
+    currentGuest?.name,
+    ""
+  );
+
+  const guestTitle = getValue(
+    currentGuest?.invitation_title,
+    guestName
+  );
+
+  const guestMaxGuests = Math.max(
+    1,
+    Math.min(
+      1000,
+      Number(currentGuest?.max_guests) || 1
+    )
+  );
+
+  const hasPersonalInvitation = Boolean(
+    isPersonalInvitation &&
+    currentGuest &&
+    guestName &&
+    invitationToken &&
+    weddingSlug
+  );
 
   // =======================================================
   // WEDDING DATA
@@ -935,29 +980,12 @@ export default function KhmerRoyalFloral3D({
     "កូនក្រមុំ"
   );
 
-  const weddingDate = getValue(
-    weddingData.wedding_date
-  );
-
-  const weddingTime = getValue(
-    weddingData.wedding_time
-  );
-
-  const venue = getValue(
-    weddingData.venue
-  );
-
-  const address = getValue(
-    weddingData.address
-  );
-
-  const mapUrl = getValue(
-    weddingData.map_url
-  );
-
-  const phone = getValue(
-    weddingData.phone
-  );
+  const weddingDate = getValue(weddingData.wedding_date);
+  const weddingTime = getValue(weddingData.wedding_time);
+  const venue = getValue(weddingData.venue);
+  const address = getValue(weddingData.address);
+  const mapUrl = getValue(weddingData.map_url);
+  const phone = getValue(weddingData.phone);
 
   const message = getValue(
     weddingData.message,
@@ -1041,9 +1069,7 @@ export default function KhmerRoyalFloral3D({
   // =======================================================
 
   const weddingTargetDate = useMemo(() => {
-    if (!weddingDate) {
-      return null;
-    }
+    if (!weddingDate) return null;
 
     try {
       const dateString = String(weddingDate).trim();
@@ -1059,9 +1085,7 @@ export default function KhmerRoyalFloral3D({
           weddingTime || "00:00"
         )
           .trim()
-          .match(
-            /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/
-          );
+          .match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
 
         const target = new Date(
           Number(year),
@@ -1097,9 +1121,7 @@ export default function KhmerRoyalFloral3D({
   }, []);
 
   const countdown = useMemo(() => {
-    if (!weddingTargetDate) {
-      return null;
-    }
+    if (!weddingTargetDate) return null;
 
     const difference =
       weddingTargetDate.getTime() -
@@ -1115,19 +1137,13 @@ export default function KhmerRoyalFloral3D({
       };
     }
 
-    const totalSeconds = Math.floor(
-      difference / 1000
-    );
+    const totalSeconds = Math.floor(difference / 1000);
 
     return {
       expired: false,
       days: Math.floor(totalSeconds / 86400),
-      hours: Math.floor(
-        (totalSeconds % 86400) / 3600
-      ),
-      minutes: Math.floor(
-        (totalSeconds % 3600) / 60
-      ),
+      hours: Math.floor((totalSeconds % 86400) / 3600),
+      minutes: Math.floor((totalSeconds % 3600) / 60),
       seconds: totalSeconds % 60,
     };
   }, [weddingTargetDate, countdownNow]);
@@ -1137,9 +1153,7 @@ export default function KhmerRoyalFloral3D({
   // =======================================================
 
   const normalizedEvents = useMemo(() => {
-    if (!Array.isArray(events)) {
-      return [];
-    }
+    if (!Array.isArray(events)) return [];
 
     return [...events].sort(
       (a, b) =>
@@ -1153,11 +1167,8 @@ export default function KhmerRoyalFloral3D({
   // =======================================================
 
   const normalizedGallery = useMemo(() => {
-    const projectImages =
-      weddingData?.images || [];
-
-    const weddingGallery =
-      weddingData?.gallery || [];
+    const projectImages = weddingData?.images || [];
+    const weddingGallery = weddingData?.gallery || [];
 
     const publicImageList =
       weddingData?.public_images ||
@@ -1192,9 +1203,7 @@ export default function KhmerRoyalFloral3D({
   useEffect(() => {
     const audio = audioRef.current;
 
-    if (!audio) {
-      return;
-    }
+    if (!audio) return;
 
     if (musicUrl) {
       audio.src = musicUrl;
@@ -1209,9 +1218,7 @@ export default function KhmerRoyalFloral3D({
   const toggleMusic = async () => {
     const audio = audioRef.current;
 
-    if (!audio || !musicUrl) {
-      return;
-    }
+    if (!audio || !musicUrl) return;
 
     try {
       if (musicPlaying) {
@@ -1223,11 +1230,7 @@ export default function KhmerRoyalFloral3D({
         setAudioError(false);
       }
     } catch (error) {
-      console.error(
-        "Audio playback error:",
-        error
-      );
-
+      console.error("Audio playback error:", error);
       setAudioError(true);
       setMusicPlaying(false);
     }
@@ -1236,9 +1239,7 @@ export default function KhmerRoyalFloral3D({
   const openInvitation = async () => {
     setShowInvitation(true);
 
-    if (!musicUrl || !audioRef.current) {
-      return;
-    }
+    if (!musicUrl || !audioRef.current) return;
 
     try {
       await audioRef.current.play();
@@ -1267,6 +1268,97 @@ export default function KhmerRoyalFloral3D({
       video.play().catch(() => {});
     }
   }, [videoUrl]);
+
+  // =======================================================
+  // RSVP SUBMISSION
+  // =======================================================
+
+  const handleSubmitRSVP = async (event) => {
+    event.preventDefault();
+
+    if (!hasPersonalInvitation) {
+      setRsvpError(
+        "ធៀបអញ្ជើញនេះមិនមានព័ត៌មានភ្ញៀវត្រឹមត្រូវទេ។"
+      );
+      return;
+    }
+
+    if (rsvpLoading || rsvpSubmitted) return;
+
+    const count = Number(rsvpGuestsCount);
+
+    if (
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > guestMaxGuests
+    ) {
+      setRsvpError(
+        `ចំនួនអ្នកចូលរួមត្រូវមានចាប់ពី ១ ដល់ ${guestMaxGuests} នាក់។`
+      );
+      return;
+    }
+
+    if (!["yes", "no", "maybe"].includes(rsvpAttendance)) {
+      setRsvpError("សូមជ្រើសរើសចម្លើយ RSVP។");
+      return;
+    }
+
+    setRsvpLoading(true);
+    setRsvpError("");
+    setRsvpSuccess("");
+
+    try {
+      const response = await api.post(
+        `/rsvp/public/${encodeURIComponent(
+          weddingSlug
+        )}/${encodeURIComponent(invitationToken)}`,
+        {
+          attendance: rsvpAttendance,
+          guests_count: count,
+          message: rsvpMessage.trim(),
+        }
+      );
+
+      const responseMessage =
+        response.data?.message ||
+        "សូមអរគុណ! យើងខ្ញុំបានទទួលការឆ្លើយតបរបស់អ្នករួចរាល់ហើយ។";
+
+      setRsvpSuccess(responseMessage);
+      setRsvpSubmitted(true);
+
+    } catch (error) {
+      console.error(
+        "[KhmerRoyalFloral3D] RSVP error:",
+        error
+      );
+
+      const statusCode = error.response?.status;
+
+      let errorMessage =
+        error.response?.data?.detail ||
+        error.response?.data?.message ||
+        error.message ||
+        "មិនអាចបញ្ជូនការឆ្លើយតបបានទេ។ សូមព្យាយាមម្ដងទៀត។";
+
+      if (statusCode === 404) {
+        errorMessage =
+          "រកមិនឃើញធៀបអញ្ជើញនេះទេ។ សូមពិនិត្យតំណភ្ជាប់របស់អ្នក។";
+      } else if (statusCode === 403) {
+        errorMessage =
+          "ធៀបអញ្ជើញនេះមិនអាចទទួលការឆ្លើយតបបានទេ។";
+      } else if (statusCode === 422) {
+        errorMessage =
+          typeof error.response?.data?.detail === "string"
+            ? error.response.data.detail
+            : "ព័ត៌មានដែលបានបញ្ចូលមិនត្រឹមត្រូវទេ។";
+      }
+
+      setRsvpError(errorMessage);
+
+    } finally {
+      setRsvpLoading(false);
+    }
+  };
 
   // =======================================================
   // NAVIGATION
@@ -1305,6 +1397,9 @@ export default function KhmerRoyalFloral3D({
     ["events", "កម្មវិធី"],
     ["venue", "ទីតាំង"],
     ["gallery", "រូបភាព"],
+    ...(hasPersonalInvitation
+      ? [["rsvp", "ការឆ្លើយតប"]]
+      : []),
   ];
 
   // =======================================================
@@ -1560,8 +1655,23 @@ export default function KhmerRoyalFloral3D({
                     fontSize: { xs: 15, md: 18 },
                   }}
                 >
-                  សូមគោរពអញ្ជើញ
+                  {hasPersonalInvitation
+                    ? "សូមគោរពអញ្ជើញ"
+                    : "សូមអញ្ជើញ"}
                 </Typography>
+
+                {hasPersonalInvitation && (
+                  <Typography
+                    className="khmer-heading gold-text"
+                    sx={{
+                      fontSize: { xs: 18, md: 23 },
+                      mt: 1,
+                      lineHeight: 2,
+                    }}
+                  >
+                    {guestTitle}
+                  </Typography>
+                )}
 
                 <Typography
                   className="script-heading gold-text"
@@ -1958,6 +2068,54 @@ export default function KhmerRoyalFloral3D({
                       សូមគោរពអញ្ជើញ
                     </Typography>
 
+                    {/* PERSONAL GUEST NAME */}
+
+                    {hasPersonalInvitation && (
+                      <Box sx={{ mb: 3 }}>
+                        <Typography
+                          className="khmer-heading"
+                          sx={{
+                            color: secondaryColor,
+                            fontSize: {
+                              xs: 19,
+                              md: 25,
+                            },
+                            lineHeight: 2,
+                          }}
+                        >
+                          {guestTitle}
+                        </Typography>
+
+                        {guestTitle !== guestName && (
+                          <Typography
+                            className="khmer-heading"
+                            sx={{
+                              color: textColor,
+                              fontSize: {
+                                xs: 16,
+                                md: 19,
+                              },
+                              mt: 1,
+                            }}
+                          >
+                            {guestName}
+                          </Typography>
+                        )}
+
+                        <Typography
+                          sx={{
+                            color: accentColor,
+                            fontSize: 13,
+                            mt: 1,
+                          }}
+                        >
+                          {currentGuest?.invitation_type === "family"
+                            ? "ធៀបអញ្ជើញជាលក្ខណៈគ្រួសារ"
+                            : "ធៀបអញ្ជើញជាលក្ខណៈបុគ្គល"}
+                        </Typography>
+                      </Box>
+                    )}
+
                     <Typography
                       sx={{
                         fontSize: { xs: 15, md: 18 },
@@ -2226,25 +2384,10 @@ export default function KhmerRoyalFloral3D({
                         gap: { xs: 1, sm: 2 },
                       }}
                     >
-                      <CountdownItem
-                        value={countdown.days}
-                        label="ថ្ងៃ"
-                      />
-
-                      <CountdownItem
-                        value={countdown.hours}
-                        label="ម៉ោង"
-                      />
-
-                      <CountdownItem
-                        value={countdown.minutes}
-                        label="នាទី"
-                      />
-
-                      <CountdownItem
-                        value={countdown.seconds}
-                        label="វិនាទី"
-                      />
+                      <CountdownItem value={countdown.days} label="ថ្ងៃ" />
+                      <CountdownItem value={countdown.hours} label="ម៉ោង" />
+                      <CountdownItem value={countdown.minutes} label="នាទី" />
+                      <CountdownItem value={countdown.seconds} label="វិនាទី" />
                     </Box>
                   ) : countdown?.expired ? (
                     <Typography
@@ -2421,10 +2564,7 @@ export default function KhmerRoyalFloral3D({
                                 className="khmer-heading"
                                 sx={{
                                   color: secondaryColor,
-                                  fontSize: {
-                                    xs: 16,
-                                    md: 19,
-                                  },
+                                  fontSize: { xs: 16, md: 19 },
                                 }}
                               >
                                 {event.title || "កម្មវិធី"}
@@ -2445,10 +2585,7 @@ export default function KhmerRoyalFloral3D({
                                       mr: 1,
                                     }}
                                   />
-
-                                  {formatEventDate(
-                                    event.event_date
-                                  )}
+                                  {formatEventDate(event.event_date)}
                                 </Typography>
                               )}
 
@@ -2467,7 +2604,6 @@ export default function KhmerRoyalFloral3D({
                                       mr: 1,
                                     }}
                                   />
-
                                   {event.time || event.event_time}
                                 </Typography>
                               )}
@@ -2487,7 +2623,6 @@ export default function KhmerRoyalFloral3D({
                                       mr: 1,
                                     }}
                                   />
-
                                   {event.location}
                                 </Typography>
                               )}
@@ -2687,8 +2822,7 @@ export default function KhmerRoyalFloral3D({
                                   imageUrl
                                 );
 
-                                event.currentTarget.style.display =
-                                  "none";
+                                event.currentTarget.style.display = "none";
                               }}
                               sx={{
                                 display: "block",
@@ -2742,6 +2876,303 @@ export default function KhmerRoyalFloral3D({
                 )}
               </Container>
             </Box>
+
+            {/* =================================================
+                PERSONAL RSVP SECTION
+            ================================================= */}
+
+            {hasPersonalInvitation && (
+              <Box
+                id="rsvp"
+                className="royal-section"
+                sx={{
+                  background:
+                    "linear-gradient(180deg,rgba(80,20,42,.2),rgba(20,5,15,.4))",
+                }}
+              >
+                <Container maxWidth="md">
+                  <SectionTitle
+                    khmer="ការឆ្លើយតបចំពោះការអញ្ជើញ"
+                    english="Kindly Reply"
+                  />
+
+                  <RoyalCard>
+                    <FloralFrame
+                      sx={{
+                        p: { xs: 2.5, md: 4 },
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          textAlign: "center",
+                          mb: 3,
+                        }}
+                      >
+                        <KhmerLotus
+                          size={65}
+                          color={secondaryColor}
+                        />
+
+                        <Typography
+                          className="khmer-heading gold-text"
+                          sx={{
+                            fontSize: {
+                              xs: 18,
+                              md: 23,
+                            },
+                            mt: 2,
+                            lineHeight: 2,
+                          }}
+                        >
+                          សូមមេត្តាបញ្ជាក់ការចូលរួម
+                        </Typography>
+
+                        <Typography
+                          sx={{
+                            color: textColor,
+                            mt: 1,
+                            lineHeight: 2,
+                          }}
+                        >
+                          សូមគោរពជូន
+                        </Typography>
+
+                        <Typography
+                          className="khmer-heading"
+                          sx={{
+                            color: secondaryColor,
+                            fontSize: {
+                              xs: 17,
+                              md: 21,
+                            },
+                            mt: 1,
+                          }}
+                        >
+                          {guestTitle}
+                        </Typography>
+
+                        <Typography
+                          sx={{
+                            color: accentColor,
+                            fontSize: 13,
+                            mt: 2,
+                          }}
+                        >
+                          ចំនួនភ្ញៀវអតិបរមាដែលអាចចូលរួម៖{" "}
+                          {guestMaxGuests} នាក់
+                        </Typography>
+                      </Box>
+
+                      {rsvpSuccess ? (
+                        <Box
+                          sx={{
+                            textAlign: "center",
+                            py: 3,
+                          }}
+                        >
+                          <CheckCircle
+                            sx={{
+                              color: "#81C784",
+                              fontSize: 65,
+                              mb: 2,
+                            }}
+                          />
+
+                          <Typography
+                            className="khmer-heading"
+                            sx={{
+                              color: "#A5D6A7",
+                              fontSize: {
+                                xs: 18,
+                                md: 22,
+                              },
+                              mb: 2,
+                            }}
+                          >
+                            បានទទួលការឆ្លើយតបរួចរាល់!
+                          </Typography>
+
+                          <Alert
+                            severity="success"
+                            sx={{
+                              textAlign: "left",
+                              fontFamily: "Battambang",
+                              lineHeight: 1.9,
+                            }}
+                          >
+                            {rsvpSuccess}
+                          </Alert>
+
+                          <Typography
+                            sx={{
+                              color: textColor,
+                              mt: 3,
+                              lineHeight: 2,
+                            }}
+                          >
+                            សូមអរគុណចំពោះការឆ្លើយតបរបស់លោកអ្នក។
+                            យើងខ្ញុំសង្ឃឹមថានឹងបានជួបលោកអ្នកក្នុងថ្ងៃដ៏ពិសេសនេះ។
+                          </Typography>
+                        </Box>
+                      ) : (
+                        <Box
+                          component="form"
+                          onSubmit={handleSubmitRSVP}
+                          sx={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 3,
+                          }}
+                        >
+                          {rsvpError && (
+                            <Alert
+                              severity="error"
+                              onClose={() => setRsvpError("")}
+                              sx={{
+                                fontFamily: "Battambang",
+                                lineHeight: 1.8,
+                              }}
+                            >
+                              {rsvpError}
+                            </Alert>
+                          )}
+
+                          <TextField
+                            select
+                            fullWidth
+                            className="royal-field"
+                            label="តើលោកអ្នកអាចចូលរួមបានដែរឬទេ?"
+                            value={rsvpAttendance}
+                            onChange={(event) => {
+                              setRsvpAttendance(event.target.value);
+                              setRsvpError("");
+                            }}
+                            disabled={rsvpLoading}
+                          >
+                            <MenuItem value="yes">
+                              ខ្ញុំនឹងចូលរួម
+                            </MenuItem>
+
+                            <MenuItem value="no">
+                              សូមអភ័យទោស ខ្ញុំមិនអាចចូលរួមបានទេ
+                            </MenuItem>
+
+                            <MenuItem value="maybe">
+                              ខ្ញុំមិនទាន់អាចបញ្ជាក់បានទេ
+                            </MenuItem>
+                          </TextField>
+
+                          <TextField
+                            select
+                            fullWidth
+                            className="royal-field"
+                            label="ចំនួនអ្នកចូលរួម"
+                            value={rsvpGuestsCount}
+                            onChange={(event) => {
+                              setRsvpGuestsCount(
+                                Number(event.target.value)
+                              );
+                              setRsvpError("");
+                            }}
+                            disabled={rsvpLoading}
+                            helperText={`អាចជ្រើសរើសបានច្រើនបំផុត ${guestMaxGuests} នាក់`}
+                            FormHelperTextProps={{
+                              sx: {
+                                color: accentColor,
+                                fontFamily: "Battambang",
+                              },
+                            }}
+                          >
+                            {Array.from(
+                              { length: guestMaxGuests },
+                              (_, index) => index + 1
+                            ).map((count) => (
+                              <MenuItem
+                                key={count}
+                                value={count}
+                              >
+                                {count} នាក់
+                              </MenuItem>
+                            ))}
+                          </TextField>
+
+                          <TextField
+                            fullWidth
+                            multiline
+                            minRows={3}
+                            maxRows={6}
+                            className="royal-field"
+                            label="សារជូនពរ ឬមតិបន្ថែម (មិនចាំបាច់)"
+                            placeholder="សូមសរសេរសាររបស់លោកអ្នក..."
+                            value={rsvpMessage}
+                            onChange={(event) =>
+                              setRsvpMessage(
+                                event.target.value.slice(0, 2000)
+                              )
+                            }
+                            disabled={rsvpLoading}
+                            inputProps={{
+                              maxLength: 2000,
+                            }}
+                          />
+
+                          <Typography
+                            sx={{
+                              color: "rgba(248,238,216,.6)",
+                              fontSize: 12,
+                              textAlign: "right",
+                              mt: -2,
+                            }}
+                          >
+                            {rsvpMessage.length}/2000
+                          </Typography>
+
+                          <Button
+                            type="submit"
+                            className="royal-button"
+                            disabled={rsvpLoading}
+                            startIcon={
+                              rsvpLoading
+                                ? (
+                                  <CircularProgress
+                                    size={18}
+                                    color="inherit"
+                                  />
+                                )
+                                : <Send />
+                            }
+                            sx={{
+                              py: 1.5,
+                              fontSize: 15,
+                              alignSelf: "center",
+                              minWidth: {
+                                xs: "100%",
+                                sm: 240,
+                              },
+                            }}
+                          >
+                            {rsvpLoading
+                              ? "កំពុងបញ្ជូន..."
+                              : "បញ្ជូនការឆ្លើយតប"}
+                          </Button>
+
+                          <Typography
+                            sx={{
+                              color: "rgba(248,238,216,.55)",
+                              fontSize: 11,
+                              textAlign: "center",
+                              lineHeight: 1.8,
+                            }}
+                          >
+                            ព័ត៌មាននេះនឹងត្រូវរក្សាទុកជាមួយធៀបអញ្ជើញផ្ទាល់ខ្លួនរបស់លោកអ្នក។
+                          </Typography>
+                        </Box>
+                      )}
+                    </FloralFrame>
+                  </RoyalCard>
+                </Container>
+              </Box>
+            )}
 
             {/* LIGHTBOX */}
 
@@ -2797,8 +3228,7 @@ export default function KhmerRoyalFloral3D({
                           selectedImage.url
                         );
 
-                        event.currentTarget.style.display =
-                          "none";
+                        event.currentTarget.style.display = "none";
                       }}
                       sx={{
                         display: "block",

@@ -2,1040 +2,165 @@
 import React, { useEffect, useState } from "react";
 
 import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Typography,
-} from "@mui/material";
-
-import {
   useParams,
   Link as RouterLink,
 } from "react-router-dom";
 
+import {
+  Box,
+  Typography,
+  Button,
+  CircularProgress,
+  Alert,
+} from "@mui/material";
+
 import api from "../api";
+
 import KhmerRoyalFloral3D from "../templates/KhmerRoyalFloral3D";
 
 // =========================================================
-// DEFAULT DESIGN SETTINGS
+// HELPERS
 // =========================================================
 
-const DEFAULT_DESIGN = {
-  background_color: "#190D18",
-  primary_color: "#8B1735",
-  secondary_color: "#D4AF37",
-  text_color: "#FFF4EA",
-  accent_color: "#E8B86D",
-  border_color: "#D8A6A1",
-  card_background_color: "#38202F",
-  overlay_color: "#160B14",
-  overlay_opacity: 0.48,
-  video_opacity: 0.2,
-  background_position: "center center",
-  background_size: "cover",
-  flower_animation: true,
-  flower_color: "#E8A0B0",
-  flower_density: 7,
-  font_family: "Battambang",
-};
-
-// =========================================================
-// BASIC HELPERS
-// =========================================================
-
-const isEmpty = (value) =>
-  value === undefined ||
-  value === null ||
-  value === "";
-
-const parseObject = (value) => {
-  if (!value) return {};
-
-  if (
-    typeof value === "object" &&
-    !Array.isArray(value)
-  ) {
-    return value;
-  }
-
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-
-      return (
-        parsed &&
-        typeof parsed === "object" &&
-        !Array.isArray(parsed)
-      )
-        ? parsed
-        : {};
-    } catch {
-      return {};
-    }
-  }
-
-  return {};
-};
-
-const parseArray = (value) => {
-  if (Array.isArray(value)) {
-    return value;
-  }
-
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-
-      return Array.isArray(parsed)
-        ? parsed
-        : [];
-    } catch {
-      return [];
-    }
-  }
-
-  return [];
-};
-
-const getValue = (
-  sources,
-  keys,
-  fallback = ""
-) => {
-  for (const source of sources) {
-    if (
-      !source ||
-      typeof source !== "object"
-    ) {
-      continue;
-    }
-
-    for (const key of keys) {
-      if (!isEmpty(source[key])) {
-        return source[key];
-      }
-    }
-  }
-
-  return fallback;
-};
-
-// =========================================================
-// BOOLEAN NORMALIZATION
-// =========================================================
-
-const normalizeBoolean = (
-  value,
-  fallback = true
-) => {
-  if (isEmpty(value)) {
-    return fallback;
-  }
-
-  if (typeof value === "boolean") {
-    return value;
-  }
-
-  if (typeof value === "number") {
-    return value !== 0;
-  }
-
-  if (typeof value === "string") {
-    const normalized = value
-      .toLowerCase()
-      .trim();
-
-    if (
-      ["true", "1", "yes", "on"].includes(
-        normalized
-      )
-    ) {
-      return true;
-    }
-
-    if (
-      ["false", "0", "no", "off"].includes(
-        normalized
-      )
-    ) {
-      return false;
-    }
-  }
-
-  return fallback;
-};
-
-// =========================================================
-// OPACITY NORMALIZATION
-// =========================================================
-
-const normalizeOpacity = (
-  value,
-  fallback = 0.2
-) => {
-  if (isEmpty(value)) {
-    return fallback;
-  }
-
-  let number = Number(value);
-
-  if (!Number.isFinite(number)) {
-    return fallback;
-  }
-
-  if (number > 1 && number <= 100) {
-    number /= 100;
-  }
-
-  return Math.min(
-    1,
-    Math.max(0, number)
-  );
-};
-
-// =========================================================
-// FLOWER DENSITY NORMALIZATION
-// =========================================================
-
-const normalizeFlowerDensity = (
-  value,
-  fallback = 7
-) => {
-  if (isEmpty(value)) {
-    return fallback;
-  }
-
-  const number = Number(value);
-
-  if (!Number.isFinite(number)) {
-    return fallback;
-  }
-
-  return Math.min(
-    30,
-    Math.max(0, Math.round(number))
-  );
-};
-
-// =========================================================
-// IMAGE URL NORMALIZATION
-// =========================================================
-
-const normalizeImageUrl = (value) => {
-  if (
-    !value ||
-    typeof value !== "string"
-  ) {
-    return "";
-  }
-
-  const imageUrl = value.trim();
-
-  if (!imageUrl) {
-    return "";
-  }
-
-  if (
-    imageUrl.startsWith("data:") ||
-    imageUrl.startsWith("blob:")
-  ) {
-    return imageUrl;
-  }
-
-  if (/^https?:\/\//i.test(imageUrl)) {
-    return imageUrl;
-  }
-
-  try {
-    const apiBase =
-      api.defaults?.baseURL ||
-      import.meta.env.VITE_API_URL ||
-      "http://127.0.0.1:8000/api";
-
-    const baseUrl = new URL(
-      apiBase,
-      window.location.origin
-    );
-
-    const basePath = baseUrl.pathname.replace(
-      /\/api\/?$/,
-      ""
-    );
-
-    const serverBase =
-      `${baseUrl.origin}${basePath}/`;
-
-    return new URL(
-      imageUrl.replace(/^\/+/, ""),
-      serverBase
-    ).toString();
-
-  } catch (error) {
-    console.warn(
-      "[PublicWedding] Image URL could not be resolved:",
-      imageUrl,
-      error
-    );
-
-    return imageUrl;
-  }
-};
-
-// =========================================================
-// GET IMAGE URL FROM OBJECT
-// =========================================================
-
-const getImageValue = (item) => {
-  if (typeof item === "string") {
-    return item;
-  }
-
-  if (
-    !item ||
-    typeof item !== "object"
-  ) {
-    return "";
-  }
-
-  return (
-    item.image_url ||
-    item.url ||
-    item.image ||
-    item.file_url ||
-    item.secure_url ||
-    item.src ||
-    ""
-  );
-};
-
-// =========================================================
-// NORMALIZE ONE IMAGE
-// =========================================================
-
-const normalizeImage = (
-  item,
-  index = 0
-) => {
-  const imageUrl = normalizeImageUrl(
-    getImageValue(item)
-  );
-
-  if (!imageUrl) {
+// Safely extract project data from different API formats.
+const extractProjectData = (responseData) => {
+  if (!responseData || typeof responseData !== "object") {
     return null;
   }
 
-  const objectItem =
-    item && typeof item === "object"
-      ? item
-      : {};
-
-  return {
-    ...objectItem,
-
-    id:
-      objectItem.id ||
-      objectItem.public_id ||
-      `gallery-${index + 1}`,
-
-    public_id:
-      objectItem.public_id || "",
-
-    wedding_id:
-      objectItem.wedding_id || null,
-
-    category: "gallery",
-
-    image_url: imageUrl,
-
-    caption:
-      objectItem.caption ||
-      objectItem.title ||
-      "",
-
-    sort_order: Number(
-      objectItem.sort_order ?? index
-    ),
-
-    created_at:
-      objectItem.created_at || "",
-  };
-};
-
-// =========================================================
-// EXTRACT IMAGE ITEMS
-// =========================================================
-
-const extractImageItems = (
-  payload,
-  depth = 0
-) => {
-  if (depth > 6 || !payload) {
-    return [];
-  }
-
-  let data = payload;
-
-  if (typeof payload === "string") {
-    try {
-      data = JSON.parse(payload);
-    } catch {
-      return [];
-    }
-  }
-
-  if (Array.isArray(data)) {
-    return data;
-  }
-
-  if (
-    !data ||
-    typeof data !== "object"
-  ) {
-    return [];
-  }
-
-  const candidates = [
-    data.images,
-    data.items,
-    data.project_images,
-    data.gallery,
-    data.results,
-    data.data,
-    data.project,
-  ];
-
-  for (const candidate of candidates) {
-    if (
-      Array.isArray(candidate) &&
-      candidate.length > 0
-    ) {
-      return candidate;
-    }
-
-    if (
-      candidate &&
-      typeof candidate === "object"
-    ) {
-      const nested = extractImageItems(
-        candidate,
-        depth + 1
-      );
-
-      if (nested.length > 0) {
-        return nested;
-      }
-    }
-  }
-
-  return [];
-};
-
-// =========================================================
-// NORMALIZE GALLERY
-// =========================================================
-
-const normalizeGallery = (...values) => {
-  const result = [];
-  const seen = new Set();
-
-  values.forEach((value) => {
-    const items = parseArray(value);
-
-    items.forEach((item, index) => {
-      const normalized = normalizeImage(
-        item,
-        result.length + index
-      );
-
-      if (!normalized) {
-        return;
-      }
-
-      const key =
-        normalized.public_id ||
-        normalized.image_url;
-
-      if (seen.has(key)) {
-        return;
-      }
-
-      seen.add(key);
-      result.push(normalized);
-    });
-  });
-
-  return result.sort(
-    (a, b) =>
-      a.sort_order - b.sort_order
-  );
-};
-
-// =========================================================
-// NORMALIZE EVENTS
-// =========================================================
-
-const normalizeEvents = (...values) => {
-  const result = [];
-  const seen = new Set();
-
-  values.forEach((value) => {
-    parseArray(value).forEach(
-      (item, index) => {
-        if (
-          !item ||
-          typeof item !== "object"
-        ) {
-          return;
-        }
-
-        const rawSession = String(
-          item.session || "morning"
-        )
-          .trim()
-          .toLowerCase();
-
-        const session =
-          rawSession === "evening"
-            ? "evening"
-            : "morning";
-
-        const event = {
-          ...item,
-
-          id: item.id || null,
-
-          title: item.title || "",
-
-          event_date:
-            item.event_date ||
-            item.date ||
-            "",
-
-          event_time:
-            item.event_time ||
-            item.time ||
-            "",
-
-          time:
-            item.time ||
-            item.event_time ||
-            "",
-
-          location:
-            item.location ||
-            item.venue ||
-            "",
-
-          description:
-            item.description || "",
-
-          session,
-
-          sort_order: Number(
-            item.sort_order ?? index
-          ),
-        };
-
-        const key = event.id
-          ? `id-${event.id}`
-          : [
-              event.session,
-              event.title,
-              event.event_date,
-              event.event_time,
-              event.location,
-            ].join("|");
-
-        if (seen.has(key)) {
-          return;
-        }
-
-        seen.add(key);
-        result.push(event);
-      }
-    );
-  });
-
-  const sessionOrder = {
-    morning: 0,
-    evening: 1,
-  };
-
-  return result.sort(
-    (a, b) =>
-      sessionOrder[a.session] -
-        sessionOrder[b.session] ||
-      a.sort_order - b.sort_order
-  );
-};
-
-// =========================================================
-// WEDDING DATE HELPER
-// =========================================================
-
-const buildWeddingDateTime = (
-  date,
-  time
-) => {
-  if (!date) {
-    return "";
-  }
-
-  const dateValue = String(date).trim();
-
-  if (!time) {
-    return dateValue;
-  }
-
-  const timeValue = String(time).trim();
-
-  const normalizedTime =
-    timeValue.length === 5
-      ? `${timeValue}:00`
-      : timeValue;
-
-  if (
-    normalizedTime.includes("+") ||
-    normalizedTime.endsWith("Z")
-  ) {
-    return `${dateValue}T${normalizedTime}`;
-  }
-
-  return `${dateValue}T${normalizedTime}+07:00`;
-};
-
-// =========================================================
-// NORMALIZE PROJECT RESPONSE
-// =========================================================
-
-const normalizeProject = (
-  responseData,
-  requestedSlug = ""
-) => {
-  const response = parseObject(
+  return (
+    responseData.project ||
+    responseData.data?.project ||
+    responseData.data ||
     responseData
   );
+};
 
-  const responseInner = parseObject(
-    response.data
-  );
+// Normalize gallery image URL.
+const normalizeImage = (image) => {
+  if (!image) return null;
 
-  const rawProject =
-    response.project ||
-    responseInner.project ||
-    responseInner.data?.project ||
-    responseInner.data?.data ||
-    responseInner.data ||
-    response.data ||
-    response;
+  if (typeof image === "string") {
+    return {
+      image_url: image,
+      url: image,
+    };
+  }
 
-  const data = parseObject(rawProject);
+  if (typeof image !== "object") {
+    return null;
+  }
 
-  const weddingData = parseObject(
-    data.wedding
-  );
+  const imageUrl =
+    image.image_url ||
+    image.url ||
+    image.src ||
+    image.file_url ||
+    image.path ||
+    image.public_url ||
+    "";
 
-  const weddingSettings = parseObject(
-    data.wedding_settings ||
-    data.weddingSettings
-  );
-
-  const settings = parseObject(
-    data.settings
-  );
-
-  const projectSettings = parseObject(
-    data.project_settings ||
-    data.projectSettings ||
-    settings.project_settings
-  );
-
-  const designSettings = parseObject(
-    data.design_settings ||
-    data.design_settings_json ||
-    data.designSettings ||
-    settings.design_settings ||
-    settings.design_settings_json ||
-    settings.designSettings
-  );
-
-  const legacySettings = parseObject(
-    data.wedding_settings_json ||
-    settings.wedding_settings ||
-    settings.wedding_settings_json
-  );
-
-  const sources = [
-    data,
-    weddingData,
-    weddingSettings,
-    legacySettings,
-    projectSettings,
-    settings,
-  ];
-
-  // Project gallery and uploaded image collections.
-  const gallery = normalizeGallery(
-    data.gallery,
-    data.images,
-    data.project_images,
-    weddingData.gallery,
-    weddingData.images,
-    weddingSettings.gallery,
-    settings.gallery,
-    settings.images,
-    projectSettings.gallery,
-    legacySettings.gallery
-  );
-
-  // Wedding events.
-  const events = normalizeEvents(
-    data.events,
-    data.wedding_events,
-    weddingData.events,
-    weddingData.wedding_events,
-    weddingSettings.events,
-    settings.events,
-    settings.wedding_events,
-    projectSettings.events,
-    legacySettings.events
-  );
-
-  const groomName = getValue(
-    sources,
-    [
-      "groom_name",
-      "groomName",
-      "groom",
-    ],
-    ""
-  );
-
-  const brideName = getValue(
-    sources,
-    [
-      "bride_name",
-      "brideName",
-      "bride",
-    ],
-    ""
-  );
-
-  const weddingDate = getValue(
-    sources,
-    [
-      "wedding_date",
-      "date",
-    ],
-    ""
-  );
-
-  const weddingTime = getValue(
-    sources,
-    [
-      "wedding_time",
-      "time",
-    ],
-    ""
-  );
-
-  const venue = getValue(
-    sources,
-    [
-      "venue",
-      "venue_name",
-      "location",
-    ],
-    ""
-  );
-
-  const address = getValue(
-    sources,
-    [
-      "address",
-      "venue_address",
-    ],
-    ""
-  );
-
-  const coverImage = normalizeImageUrl(
-    getValue(
-      sources,
-      [
-        "cover_image",
-        "coverImage",
-      ],
-      ""
-    )
-  );
-
-  const backgroundImage = normalizeImageUrl(
-    getValue(
-      [
-        data,
-        weddingData,
-        weddingSettings,
-        legacySettings,
-        projectSettings,
-        settings,
-        designSettings,
-      ],
-      [
-        "background_image",
-        "backgroundImage",
-      ],
-      ""
-    )
-  );
-
-  // =======================================================
-  // NORMALIZED WEDDING DATA
-  // =======================================================
-
-  const wedding = {
-    ...projectSettings,
-    ...legacySettings,
-    ...weddingSettings,
-    ...weddingData,
-    ...data,
-
-    id:
-      data.id ||
-      weddingData.id ||
-      data.wedding_id ||
-      "",
-
-    slug:
-      data.slug ||
-      weddingData.slug ||
-      requestedSlug,
-
-    groom_name: groomName,
-    bride_name: brideName,
-
-    wedding_date: weddingDate,
-    wedding_time: weddingTime,
-
-    wedding_datetime: buildWeddingDateTime(
-      weddingDate,
-      weddingTime
-    ),
-
-    venue,
-    address,
-
-    map_url: getValue(
-      sources,
-      [
-        "map_url",
-        "google_map_url",
-        "maps_url",
-      ],
-      ""
-    ),
-
-    phone: getValue(
-      sources,
-      [
-        "phone",
-        "contact_phone",
-      ],
-      ""
-    ),
-
-    message: getValue(
-      sources,
-      [
-        "message",
-        "invitation_message",
-      ],
-      ""
-    ),
-
-    groom_father_name: getValue(
-      sources,
-      ["groom_father_name"],
-      ""
-    ),
-
-    groom_mother_name: getValue(
-      sources,
-      ["groom_mother_name"],
-      ""
-    ),
-
-    bride_father_name: getValue(
-      sources,
-      ["bride_father_name"],
-      ""
-    ),
-
-    bride_mother_name: getValue(
-      sources,
-      ["bride_mother_name"],
-      ""
-    ),
-
-    cover_image: coverImage,
-    background_image: backgroundImage,
-
-    gallery,
-    images: gallery,
-
-    events,
-  };
-
-  // =======================================================
-  // NORMALIZED DESIGN SETTINGS
-  // =======================================================
-
-  const design = {
-    ...DEFAULT_DESIGN,
-    ...projectSettings,
-    ...legacySettings,
-    ...settings,
-    ...designSettings,
-  };
-
-  design.background_image =
-    normalizeImageUrl(
-      design.background_image ||
-      backgroundImage
-    );
-
-  design.cover_image =
-    normalizeImageUrl(
-      design.cover_image ||
-      coverImage
-    );
-
-  design.card_background_color = getValue(
-    [design],
-    [
-      "card_background_color",
-      "card_color",
-    ],
-    DEFAULT_DESIGN.card_background_color
-  );
-
-  design.overlay_opacity = normalizeOpacity(
-    design.overlay_opacity,
-    DEFAULT_DESIGN.overlay_opacity
-  );
-
-  design.video_opacity = normalizeOpacity(
-    design.video_opacity,
-    DEFAULT_DESIGN.video_opacity
-  );
-
-  design.flower_animation = normalizeBoolean(
-    design.flower_animation,
-    DEFAULT_DESIGN.flower_animation
-  );
-
-  design.flower_density =
-    normalizeFlowerDensity(
-      design.flower_density,
-      DEFAULT_DESIGN.flower_density
-    );
-
-  design.background_position =
-    design.background_position ||
-    DEFAULT_DESIGN.background_position;
-
-  design.background_size =
-    design.background_size ||
-    DEFAULT_DESIGN.background_size;
-
-  design.font_family =
-    design.font_family ||
-    DEFAULT_DESIGN.font_family;
-
-  // =======================================================
-  // NORMALIZED SETTINGS
-  // =======================================================
-
-  const normalizedSettings = {
-    ...projectSettings,
-    ...legacySettings,
-    ...settings,
-    ...wedding,
-    ...design,
-
-    wedding_id:
-      data.id ||
-      data.wedding_id ||
-      weddingData.id ||
-      settings.wedding_id ||
-      null,
-
-    groom_name: groomName,
-    bride_name: brideName,
-
-    wedding_date: weddingDate,
-    wedding_time: weddingTime,
-
-    venue,
-    address,
-
-    map_url: wedding.map_url,
-    phone: wedding.phone,
-    message: wedding.message,
-
-    groom_father_name:
-      wedding.groom_father_name,
-
-    groom_mother_name:
-      wedding.groom_mother_name,
-
-    bride_father_name:
-      wedding.bride_father_name,
-
-    bride_mother_name:
-      wedding.bride_mother_name,
-
-    cover_image: coverImage,
-    background_image:
-      design.background_image,
-
-    gallery,
-    images: gallery,
-    events,
-  };
+  if (!imageUrl) return null;
 
   return {
-    ...data,
+    ...image,
+    image_url: imageUrl,
+    url: imageUrl,
+  };
+};
 
-    id:
-      data.id ||
-      data.wedding_id ||
-      weddingData.id ||
-      "",
+// Normalize image arrays.
+const normalizeImages = (images) => {
+  if (!Array.isArray(images)) return [];
 
-    slug:
-      data.slug ||
-      weddingData.slug ||
-      requestedSlug,
+  return images
+    .map(normalizeImage)
+    .filter(Boolean);
+};
+
+// Normalize wedding project.
+const normalizeProject = (rawData, fallbackSlug = "") => {
+  const raw = extractProjectData(rawData);
+
+  if (!raw) return null;
+
+  const wedding =
+    raw.wedding ||
+    raw.wedding_settings ||
+    raw.settings?.wedding ||
+    {};
+
+  const settings =
+    raw.settings ||
+    raw.wedding_settings ||
+    wedding ||
+    {};
+
+  const designSettings =
+    raw.designSettings ||
+    raw.design_settings ||
+    raw.design ||
+    settings.design_settings ||
+    settings.design ||
+    {};
+
+  const projectSlug =
+    raw.slug ||
+    raw.project_slug ||
+    raw.wedding_slug ||
+    fallbackSlug;
+
+  const gallery = normalizeImages(
+    raw.gallery ||
+    raw.images ||
+    raw.public_images ||
+    wedding.gallery ||
+    settings.gallery ||
+    []
+  );
+
+  const events = Array.isArray(raw.events)
+    ? raw.events
+    : Array.isArray(wedding.events)
+      ? wedding.events
+      : [];
+
+  return {
+    ...raw,
+
+    id: raw.id || raw.project_id || raw.wedding_id || null,
+
+    slug: projectSlug,
 
     status:
-      data.status ||
-      data.project_status ||
+      raw.status ||
+      raw.project_status ||
+      raw.publish_status ||
       "",
 
-    wedding,
+    wedding: {
+      ...wedding,
+      ...settings,
 
-    settings: normalizedSettings,
+      gallery,
+      images: gallery,
+    },
 
-    designSettings: design,
+    settings: {
+      ...settings,
+      ...wedding,
+
+      gallery,
+      images: gallery,
+    },
+
+    designSettings,
 
     events,
 
     gallery,
 
     images: gallery,
-
-    design: "floral3d",
   };
 };
 
@@ -1043,78 +168,71 @@ const normalizeProject = (
 // FETCH PUBLIC PROJECT IMAGES
 // =========================================================
 
-const fetchProjectImages = async (
-  projectId
-) => {
-  if (!projectId) {
-    return [];
-  }
+const fetchProjectImages = async (projectId) => {
+  if (!projectId) return [];
 
   const response = await api.get(
-    `/projects/${encodeURIComponent(
-      projectId
-    )}/public-images`
+    `/projects/${encodeURIComponent(projectId)}/public-images`
   );
 
-  console.info(
-    "[PublicWedding] Public images API response:",
-    response.data
-  );
+  const payload = response.data || {};
 
-  const images = extractImageItems(
-    response.data
-  );
+  const images =
+    Array.isArray(payload)
+      ? payload
+      : payload.images ||
+        payload.public_images ||
+        payload.gallery ||
+        payload.data?.images ||
+        payload.data?.public_images ||
+        [];
 
-  console.info(
-    `[PublicWedding] Project ${projectId}: ${images.length} image(s) received`
-  );
-
-  return images;
+  return normalizeImages(images);
 };
 
 // =========================================================
 // MERGE PROJECT IMAGES
 // =========================================================
 
-const mergeProjectImages = (
-  project,
-  apiImages
-) => {
-  const mergedGallery = normalizeGallery(
-    project.gallery,
-    project.images,
-    project.wedding?.gallery,
-    project.settings?.gallery,
-    apiImages
-  );
+const mergeProjectImages = (project, apiImages = []) => {
+  const existingImages = normalizeImages([
+    ...(project.gallery || []),
+    ...(project.images || []),
+  ]);
 
-  const wedding = {
-    ...project.wedding,
+  const additionalImages = normalizeImages(apiImages);
 
-    gallery: mergedGallery,
-    images: mergedGallery,
-  };
+  // Remove duplicate image URLs.
+  const imageMap = new Map();
 
-  const settings = {
-    ...project.settings,
+  [...existingImages, ...additionalImages].forEach((image) => {
+    const url = image.image_url || image.url;
 
-    wedding_id:
-      project.id ||
-      project.settings?.wedding_id ||
-      null,
+    if (url && !imageMap.has(url)) {
+      imageMap.set(url, image);
+    }
+  });
 
-    gallery: mergedGallery,
-    images: mergedGallery,
-  };
+  const finalGallery = Array.from(imageMap.values());
 
   return {
     ...project,
 
-    wedding,
-    settings,
+    gallery: finalGallery,
 
-    gallery: mergedGallery,
-    images: mergedGallery,
+    images: finalGallery,
+
+    wedding: {
+      ...project.wedding,
+      gallery: finalGallery,
+      images: finalGallery,
+    },
+
+    settings: {
+      ...project.settings,
+      gallery: finalGallery,
+      images: finalGallery,
+    },
   };
 };
 
@@ -1127,12 +245,16 @@ export default function PublicWedding() {
 
   const [project, setProject] = useState(null);
 
+  const [guest, setGuest] = useState(null);
+
+  const [invitationToken, setInvitationToken] = useState("");
+
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState("");
 
   // =======================================================
-  // FETCH PUBLIC WEDDING PROJECT
+  // FETCH PUBLIC WEDDING PROJECT + PERSONAL INVITATION
   // =======================================================
 
   useEffect(() => {
@@ -1140,10 +262,7 @@ export default function PublicWedding() {
 
     const fetchWedding = async () => {
       if (!slug) {
-        setError(
-          "មិនមានលេខសម្គាល់ធៀបអញ្ជើញទេ។"
-        );
-
+        setError("មិនមានលេខសម្គាល់ធៀបអញ្ជើញទេ។");
         setLoading(false);
         return;
       }
@@ -1152,20 +271,33 @@ export default function PublicWedding() {
         setLoading(true);
         setError("");
         setProject(null);
+        setGuest(null);
 
-        // -----------------------------------------------
-        // 1. Fetch project by public slug.
-        // -----------------------------------------------
+        // -------------------------------------------------
+        // 1. READ PERSONAL INVITATION TOKEN
+        // -------------------------------------------------
 
-        const response = await api.get(
-          `/projects/${encodeURIComponent(
-            slug
-          )}`
+        const searchParams = new URLSearchParams(
+          window.location.search
         );
 
-        if (!isMounted) {
-          return;
+        const token = (
+          searchParams.get("token") || ""
+        ).trim();
+
+        if (isMounted) {
+          setInvitationToken(token);
         }
+
+        // -------------------------------------------------
+        // 2. FETCH PUBLIC WEDDING PROJECT
+        // -------------------------------------------------
+
+        const response = await api.get(
+          `/projects/${encodeURIComponent(slug)}`
+        );
+
+        if (!isMounted) return;
 
         const normalizedProject = normalizeProject(
           response.data,
@@ -1181,9 +313,9 @@ export default function PublicWedding() {
           );
         }
 
-        // -----------------------------------------------
-        // 2. Validate public project status.
-        // -----------------------------------------------
+        // -------------------------------------------------
+        // 3. VALIDATE PROJECT STATUS
+        // -------------------------------------------------
 
         const projectStatus = String(
           normalizedProject.status || ""
@@ -1193,33 +325,108 @@ export default function PublicWedding() {
 
         if (
           projectStatus &&
-          ![
-            "published",
-            "public",
-            "active",
-          ].includes(projectStatus)
+          !["published", "public", "active"].includes(
+            projectStatus
+          )
         ) {
           throw new Error(
             "កម្មវិធីមង្គលការនេះមិនទាន់បានផ្សព្វផ្សាយជាសាធារណៈទេ។"
           );
         }
 
-        // -----------------------------------------------
-        // 3. Fetch Cloudinary uploaded images.
-        // -----------------------------------------------
+        // -------------------------------------------------
+        // 4. FETCH PERSONAL GUEST INFORMATION
+        // -------------------------------------------------
+
+        let personalGuest = null;
+
+        if (token) {
+          try {
+            const guestResponse = await api.get(
+              `/guests/public/${encodeURIComponent(slug)}/${encodeURIComponent(token)}`
+            );
+
+            if (!isMounted) return;
+
+            const guestPayload = guestResponse.data || {};
+
+            personalGuest =
+              guestPayload.guest ||
+              guestPayload.data?.guest ||
+              guestPayload.data ||
+              guestPayload;
+
+            if (
+              !personalGuest ||
+              !(
+                personalGuest.name ||
+                personalGuest.guest_name
+              )
+            ) {
+              throw new Error(
+                "មិនអាចរកឃើញព័ត៌មានភ្ញៀវក្នុងធៀបអញ្ជើញនេះទេ។"
+              );
+            }
+
+            // Verify wedding slug.
+            if (
+              guestPayload.wedding_slug &&
+              String(guestPayload.wedding_slug) !== String(slug)
+            ) {
+              throw new Error(
+                "តំណភ្ជាប់ធៀបអញ្ជើញនេះមិនត្រឹមត្រូវទេ។"
+              );
+            }
+
+            // Verify wedding ID.
+            if (
+              guestPayload.wedding_id &&
+              normalizedProject.id &&
+              Number(guestPayload.wedding_id) !==
+                Number(normalizedProject.id)
+            ) {
+              throw new Error(
+                "ធៀបអញ្ជើញនេះមិនត្រូវនឹងកម្មវិធីមង្គលការទេ។"
+              );
+            }
+
+          } catch (guestError) {
+            console.error(
+              "[PublicWedding] Guest lookup error:",
+              guestError
+            );
+
+            if (!isMounted) return;
+
+            const statusCode = guestError.response?.status;
+
+            if (statusCode === 404) {
+              throw new Error(
+                "តំណភ្ជាប់ធៀបអញ្ជើញនេះមិនត្រឹមត្រូវ ឬមិនមានទៀតទេ។"
+              );
+            }
+
+            throw new Error(
+              guestError.response?.data?.detail ||
+              guestError.message ||
+              "មិនអាចផ្ទៀងផ្ទាត់ព័ត៌មានភ្ញៀវបានទេ។"
+            );
+          }
+        }
+
+        // -------------------------------------------------
+        // 5. FETCH PROJECT GALLERY IMAGES
+        // -------------------------------------------------
 
         let finalProject = normalizedProject;
 
         if (normalizedProject.id) {
           try {
-            const apiImages =
-              await fetchProjectImages(
-                normalizedProject.id
-              );
+            const apiImages = await fetchProjectImages(
+              normalizedProject.id
+            );
 
-            if (!isMounted) {
-              return;
-            }
+            if (!isMounted) return;
 
             finalProject = mergeProjectImages(
               normalizedProject,
@@ -1232,26 +439,24 @@ export default function PublicWedding() {
               imageError
             );
 
-            // Keep images from the project endpoint.
             finalProject = mergeProjectImages(
               normalizedProject,
               []
             );
           }
-        } else {
-          console.warn(
-            "[PublicWedding] Project ID is missing. Public images endpoint was skipped."
-          );
 
+        } else {
           finalProject = mergeProjectImages(
             normalizedProject,
             []
           );
         }
 
-        // -----------------------------------------------
-        // 4. Debug final image data.
-        // -----------------------------------------------
+        // -------------------------------------------------
+        // 6. SAVE PROJECT AND GUEST
+        // -------------------------------------------------
+
+        if (!isMounted) return;
 
         console.info(
           "[PublicWedding] Project:",
@@ -1260,25 +465,18 @@ export default function PublicWedding() {
         );
 
         console.info(
-          "[PublicWedding] Final gallery count:",
+          "[PublicWedding] Gallery count:",
           finalProject.gallery.length
         );
 
-        console.table(
-          finalProject.gallery.map((image) => ({
-            id: image.id,
-            public_id: image.public_id,
-            category: image.category,
-            image_url: image.image_url,
-            sort_order: image.sort_order,
-          }))
+        console.info(
+          "[PublicWedding] Personal invitation:",
+          Boolean(personalGuest)
         );
 
-        if (!isMounted) {
-          return;
-        }
-
         setProject(finalProject);
+
+        setGuest(personalGuest);
 
       } catch (err) {
         console.error(
@@ -1286,12 +484,9 @@ export default function PublicWedding() {
           err
         );
 
-        if (!isMounted) {
-          return;
-        }
+        if (!isMounted) return;
 
-        const statusCode =
-          err.response?.status;
+        const statusCode = err.response?.status;
 
         let serverMessage =
           err.response?.data?.detail ||
@@ -1342,8 +537,10 @@ export default function PublicWedding() {
           alignItems: "center",
           justifyContent: "center",
           gap: 2,
+
           background:
             "linear-gradient(135deg, #190D18 0%, #38202F 50%, #190D18 100%)",
+
           color: "#D4AF37",
           textAlign: "center",
           p: 3,
@@ -1359,8 +556,7 @@ export default function PublicWedding() {
 
         <Typography
           sx={{
-            fontFamily:
-              "Battambang, sans-serif",
+            fontFamily: "Battambang, sans-serif",
             fontSize: {
               xs: "15px",
               md: "18px",
@@ -1373,8 +569,7 @@ export default function PublicWedding() {
 
         <Typography
           sx={{
-            fontFamily:
-              "Battambang, sans-serif",
+            fontFamily: "Battambang, sans-serif",
             fontSize: 12,
             color: "#D4AF37",
             opacity: 0.8,
@@ -1399,6 +594,7 @@ export default function PublicWedding() {
           alignItems: "center",
           justifyContent: "center",
           p: 3,
+
           background:
             "linear-gradient(135deg, #190D18 0%, #38202F 50%, #190D18 100%)",
         }}
@@ -1407,16 +603,22 @@ export default function PublicWedding() {
           sx={{
             width: "100%",
             maxWidth: 480,
+
             p: {
               xs: 3,
               md: 4,
             },
+
             borderRadius: 3,
+
             border:
               "1px solid rgba(212,175,55,0.55)",
+
             backgroundColor:
               "rgba(35,17,30,0.92)",
+
             textAlign: "center",
+
             boxShadow:
               "0 15px 50px rgba(0,0,0,0.4)",
           }}
@@ -1433,12 +635,13 @@ export default function PublicWedding() {
 
           <Typography
             sx={{
-              fontFamily:
-                "Moul, Battambang, sans-serif",
+              fontFamily: "Moul, Battambang, sans-serif",
+
               fontSize: {
                 xs: 17,
                 md: 20,
               },
+
               color: "#D4AF37",
               mb: 2,
             }}
@@ -1451,8 +654,7 @@ export default function PublicWedding() {
             sx={{
               mb: 3,
               textAlign: "left",
-              fontFamily:
-                "Battambang, sans-serif",
+              fontFamily: "Battambang, sans-serif",
             }}
           >
             {error ||
@@ -1467,12 +669,15 @@ export default function PublicWedding() {
               px: 4,
               py: 1.2,
               borderRadius: 2,
+
               color: "#190D18",
-              fontFamily:
-                "Battambang, sans-serif",
+
+              fontFamily: "Battambang, sans-serif",
               fontWeight: 700,
+
               background:
                 "linear-gradient(135deg, #F5D77A, #D4AF37)",
+
               "&:hover": {
                 background:
                   "linear-gradient(135deg, #D4AF37, #F5D77A)",
@@ -1492,7 +697,7 @@ export default function PublicWedding() {
 
   return (
     <KhmerRoyalFloral3D
-      key={`${project.id}-${project.slug}`}
+      key={`${project.id}-${project.slug}-${guest?.id || "public"}`}
 
       wedding={{
         ...project.wedding,
@@ -1519,6 +724,21 @@ export default function PublicWedding() {
       designSettings={
         project.designSettings || {}
       }
+
+      // Personal guest information.
+      guest={guest}
+
+      invitationGuest={guest}
+
+      // Personal invitation token.
+      invitationToken={invitationToken}
+
+      // Wedding project information.
+      weddingSlug={project.slug}
+
+      weddingId={project.id}
+
+      isPersonalInvitation={Boolean(guest)}
     />
   );
 }

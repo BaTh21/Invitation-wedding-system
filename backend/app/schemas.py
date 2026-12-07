@@ -7,6 +7,7 @@ from pydantic import (
     EmailStr,
     Field,
     AliasChoices,
+    model_validator,
 )
 
 
@@ -23,18 +24,18 @@ class AppSchema(BaseModel):
 
 
 # =========================================================
-# AUTH
+# AUTHENTICATION
 # =========================================================
 
 class LoginInput(AppSchema):
     email: EmailStr
-    password: str = Field(min_length=1)
+    password: str = Field(min_length=1, max_length=200)
 
 
 class UserCreate(AppSchema):
-    name: str = Field(min_length=1, max_length=150)
+    name: str = Field(min_length=1, max_length=200)
     email: EmailStr
-    password: str = Field(min_length=6)
+    password: str = Field(min_length=8, max_length=200)
 
 
 # =========================================================
@@ -47,6 +48,7 @@ class WeddingSettingsInput(AppSchema):
 
     groom_father_name: Optional[str] = None
     groom_mother_name: Optional[str] = None
+
     bride_father_name: Optional[str] = None
     bride_mother_name: Optional[str] = None
 
@@ -56,20 +58,19 @@ class WeddingSettingsInput(AppSchema):
     venue: Optional[str] = None
     address: Optional[str] = None
     map_url: Optional[str] = None
+
     phone: Optional[str] = None
     message: Optional[str] = None
 
     cover_image: Optional[str] = None
     background_image: Optional[str] = None
 
-    background_color: Optional[str] = None
     primary_color: Optional[str] = None
     secondary_color: Optional[str] = None
-    text_color: Optional[str] = None
     accent_color: Optional[str] = None
-    border_color: Optional[str] = None
-    card_background_color: Optional[str] = None
+
     font_family: Optional[str] = None
+    font_size: Optional[str] = None
 
     overlay_color: Optional[str] = None
     overlay_opacity: Optional[float] = Field(
@@ -78,28 +79,15 @@ class WeddingSettingsInput(AppSchema):
         le=1,
     )
 
-    background_position: Optional[str] = None
-    background_size: Optional[str] = None
+    background_video: Optional[str] = None
+    background_music: Optional[str] = None
 
-    music_url: Optional[str] = None
-    video_url: Optional[str] = None
-    video_opacity: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=1,
-    )
-
-    flower_animation: Optional[bool] = None
-    flower_color: Optional[str] = None
-    flower_density: Optional[int] = Field(
-        default=None,
-        ge=0,
-        le=100,
-    )
+    flower_image: Optional[str] = None
+    flower_position: Optional[str] = None
 
 
 # =========================================================
-# EVENTS
+# WEDDING EVENTS
 # =========================================================
 
 class EventInput(AppSchema):
@@ -131,40 +119,163 @@ class EventInput(AppSchema):
 
     description: Optional[str] = None
 
-    session: Literal[
-        "morning",
-        "evening",
-    ] = "morning"
+    session: Optional[
+        Literal["morning", "evening"]
+    ] = None
 
-    sort_order: int = 0
+    sort_order: int = Field(default=0, ge=0)
 
 
 # =========================================================
-# GUESTS
+# GUESTS - CREATE
 # =========================================================
 
 class GuestInput(AppSchema):
-    name: str = Field(min_length=1, max_length=200)
+    name: str = Field(
+        min_length=1,
+        max_length=200,
+    )
 
     phone: Optional[str] = None
     email: Optional[EmailStr] = None
 
     group_name: Optional[str] = None
-    invitation_code: Optional[str] = None
 
-    invitation_type: Optional[str] = None
+    invitation_code: Optional[str] = Field(
+        default=None,
+        max_length=50,
+    )
+
+    invitation_type: Literal[
+        "individual",
+        "family",
+    ] = "individual"
 
     max_guests: int = Field(
         default=1,
         ge=1,
-        le=100,
+        le=1000,
+    )
+
+    invitation_title: Optional[str] = Field(
+        default=None,
+        max_length=200,
+    )
+
+    @model_validator(mode="after")
+    def validate_invitation(self):
+        if (
+            self.invitation_type == "individual"
+            and self.max_guests != 1
+        ):
+            raise ValueError(
+                "Individual invitations must allow exactly 1 guest"
+            )
+
+        return self
+
+
+# =========================================================
+# GUESTS - UPDATE
+# =========================================================
+
+class GuestUpdate(AppSchema):
+    name: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+    )
+
+    phone: Optional[str] = None
+    email: Optional[EmailStr] = None
+
+    group_name: Optional[str] = None
+
+    invitation_code: Optional[str] = Field(
+        default=None,
+        max_length=50,
+    )
+
+    invitation_type: Optional[
+        Literal["individual", "family"]
+    ] = None
+
+    max_guests: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=1000,
+    )
+
+    invitation_title: Optional[str] = Field(
+        default=None,
+        max_length=200,
+    )
+
+
+# =========================================================
+# ADMIN GUEST RESPONSE
+# =========================================================
+
+class GuestResponse(AppSchema):
+    id: int
+    wedding_id: int
+
+    name: str
+
+    phone: Optional[str] = None
+    email: Optional[EmailStr] = None
+
+    group_name: Optional[str] = None
+
+    invitation_code: Optional[str] = None
+    invitation_token: Optional[str] = None
+
+    invitation_type: Optional[
+        Literal["individual", "family"]
+    ] = None
+
+    max_guests: int = Field(
+        default=1,
+        ge=1,
+        le=1000,
+    )
+
+    invitation_title: Optional[str] = None
+    invitation_url: Optional[str] = None
+
+    created_at: Optional[str] = None
+
+
+# =========================================================
+# PUBLIC GUEST RESPONSE
+# Never expose private guest information
+# =========================================================
+
+class PublicGuestResponse(AppSchema):
+    id: int
+    name: str
+
+    invitation_type: Optional[
+        Literal["individual", "family"]
+    ] = None
+
+    max_guests: int = Field(
+        default=1,
+        ge=1,
+        le=1000,
     )
 
     invitation_title: Optional[str] = None
 
 
+class PublicGuestInvitationResponse(AppSchema):
+    wedding_id: int
+    wedding_slug: str
+    guest: PublicGuestResponse
+
+
 # =========================================================
-# RSVP
+# RSVP - LEGACY / ADMIN
 # =========================================================
 
 class RSVPInput(AppSchema):
@@ -178,27 +289,62 @@ class RSVPInput(AppSchema):
     attendance: Literal[
         "yes",
         "no",
-        "maybe",
     ]
 
     guests_count: int = Field(
         default=1,
         ge=1,
-        le=20,
+        le=1000,
     )
 
     message: Optional[str] = None
 
 
+# =========================================================
+# PUBLIC RSVP
+# =========================================================
+
+class PublicRSVPInput(AppSchema):
+    attendance: Literal[
+        "yes",
+        "no",
+    ]
+
+    guests_count: int = Field(
+        default=1,
+        ge=1,
+        le=1000,
+    )
+
+    message: Optional[str] = Field(
+        default=None,
+        max_length=2000,
+    )
+
+
+# =========================================================
+# RSVP RESPONSE
+# =========================================================
+
 class RSVPResponse(AppSchema):
     id: int
-    wedding_id: Optional[int] = None
+    wedding_id: int
+
     guest_id: Optional[int] = None
+
     guest_name: Optional[str] = None
     phone: Optional[str] = None
+
     attendance: Optional[str] = None
     guests_count: int = 1
+
     message: Optional[str] = None
+    created_at: Optional[str] = None
+
+
+class PublicRSVPResponse(AppSchema):
+    success: bool = True
+    message: str
 
 
 # =========================================================
@@ -206,30 +352,37 @@ class RSVPResponse(AppSchema):
 # =========================================================
 
 class GalleryInput(AppSchema):
-    image_url: str = Field(min_length=1)
+    image_url: str = Field(
+        min_length=1,
+        max_length=2000,
+    )
+
     caption: Optional[str] = None
-    sort_order: int = 0
+
+    sort_order: int = Field(
+        default=0,
+        ge=0,
+    )
 
 
 # =========================================================
-# WEDDING PROJECT CREATE
+# WEDDING PROJECT - CREATE
 # =========================================================
 
 class WeddingProjectCreate(AppSchema):
-    groom_name: str = Field(
+    name: str = Field(
         min_length=1,
         max_length=200,
     )
 
-    bride_name: str = Field(
+    slug: Optional[str] = Field(
+        default=None,
         min_length=1,
         max_length=200,
     )
 
-    groom_father_name: Optional[str] = None
-    groom_mother_name: Optional[str] = None
-    bride_father_name: Optional[str] = None
-    bride_mother_name: Optional[str] = None
+    groom_name: Optional[str] = None
+    bride_name: Optional[str] = None
 
     wedding_date: Optional[str] = None
     wedding_time: Optional[str] = None
@@ -237,79 +390,35 @@ class WeddingProjectCreate(AppSchema):
     venue: Optional[str] = None
     address: Optional[str] = None
 
-    design: Optional[str] = "floral3d"
+    phone: Optional[str] = None
+    message: Optional[str] = None
 
     status: Literal[
         "draft",
         "published",
+        "archived",
     ] = "draft"
-
-    # Nested settings object is supported.
-    settings: Optional[WeddingSettingsInput] = None
-
-    # Top-level settings are also supported.
-    map_url: Optional[str] = None
-    phone: Optional[str] = None
-    message: Optional[str] = None
-    cover_image: Optional[str] = None
-    background_image: Optional[str] = None
-
-    background_color: Optional[str] = None
-    primary_color: Optional[str] = None
-    secondary_color: Optional[str] = None
-    text_color: Optional[str] = None
-    accent_color: Optional[str] = None
-    border_color: Optional[str] = None
-    card_background_color: Optional[str] = None
-    font_family: Optional[str] = None
-
-    overlay_color: Optional[str] = None
-    overlay_opacity: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=1,
-    )
-
-    background_position: Optional[str] = None
-    background_size: Optional[str] = None
-
-    music_url: Optional[str] = None
-    video_url: Optional[str] = None
-    video_opacity: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=1,
-    )
-
-    flower_animation: Optional[bool] = None
-    flower_color: Optional[str] = None
-    flower_density: Optional[int] = Field(
-        default=None,
-        ge=0,
-        le=100,
-    )
-
-    events: List[EventInput] = Field(
-        default_factory=list,
-    )
-
-    gallery: List[GalleryInput] = Field(
-        default_factory=list,
-    )
 
 
 # =========================================================
-# WEDDING PROJECT UPDATE
+# WEDDING PROJECT - UPDATE
 # =========================================================
 
 class WeddingProjectUpdate(AppSchema):
+    name: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+    )
+
+    slug: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+    )
+
     groom_name: Optional[str] = None
     bride_name: Optional[str] = None
-
-    groom_father_name: Optional[str] = None
-    groom_mother_name: Optional[str] = None
-    bride_father_name: Optional[str] = None
-    bride_mother_name: Optional[str] = None
 
     wedding_date: Optional[str] = None
     wedding_time: Optional[str] = None
@@ -317,86 +426,60 @@ class WeddingProjectUpdate(AppSchema):
     venue: Optional[str] = None
     address: Optional[str] = None
 
-    design: Optional[str] = None
+    phone: Optional[str] = None
+    message: Optional[str] = None
 
     status: Optional[
         Literal[
             "draft",
             "published",
+            "archived",
         ]
     ] = None
 
-    settings: Optional[WeddingSettingsInput] = None
 
-    map_url: Optional[str] = None
+# =========================================================
+# WEDDING PROJECT RESPONSE
+# =========================================================
+
+class WeddingProjectResponse(AppSchema):
+    id: int
+
+    name: Optional[str] = None
+    slug: Optional[str] = None
+
+    groom_name: Optional[str] = None
+    bride_name: Optional[str] = None
+
+    wedding_date: Optional[str] = None
+    wedding_time: Optional[str] = None
+
+    venue: Optional[str] = None
+    address: Optional[str] = None
+
     phone: Optional[str] = None
     message: Optional[str] = None
-    cover_image: Optional[str] = None
-    background_image: Optional[str] = None
 
-    background_color: Optional[str] = None
-    primary_color: Optional[str] = None
-    secondary_color: Optional[str] = None
-    text_color: Optional[str] = None
-    accent_color: Optional[str] = None
-    border_color: Optional[str] = None
-    card_background_color: Optional[str] = None
-    font_family: Optional[str] = None
+    status: Optional[str] = None
 
-    overlay_color: Optional[str] = None
-    overlay_opacity: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=1,
-    )
-
-    background_position: Optional[str] = None
-    background_size: Optional[str] = None
-
-    music_url: Optional[str] = None
-    video_url: Optional[str] = None
-    video_opacity: Optional[float] = Field(
-        default=None,
-        ge=0,
-        le=1,
-    )
-
-    flower_animation: Optional[bool] = None
-    flower_color: Optional[str] = None
-    flower_density: Optional[int] = Field(
-        default=None,
-        ge=0,
-        le=100,
-    )
-
-    # None means preserve existing events.
-    # [] means remove all events.
-    events: Optional[List[EventInput]] = None
-
-    # None means preserve existing gallery.
-    # [] means remove all gallery images.
-    gallery: Optional[List[GalleryInput]] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
 
 
 # =========================================================
-# PUBLIC INVITATION RESPONSE
+# INVITATION RESPONSE
 # =========================================================
 
 class InvitationResponse(AppSchema):
-    wedding: dict
-    settings: dict
-    events: List[dict] = Field(
-        default_factory=list,
-    )
-    gallery: List[dict] = Field(
-        default_factory=list,
-    )
+    invitation_url: str
+    invitation_token: Optional[str] = None
+    invitation_code: Optional[str] = None
 
 
 # =========================================================
-# GENERIC RESPONSE
+# GENERAL MESSAGE RESPONSE
 # =========================================================
 
 class MessageResponse(AppSchema):
-    success: bool = True
     message: str
+    success: bool = True

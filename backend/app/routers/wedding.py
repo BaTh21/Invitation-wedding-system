@@ -11,7 +11,11 @@ from app.schemas import (
     EventInput,
 )
 
-from app.database import execute, rows_as_dicts
+from app.database import (
+    execute,
+    rows_as_dicts,
+)
+
 from app.security import require_admin
 
 
@@ -35,29 +39,41 @@ PROJECT_FIELDS = {
     "address",
 }
 
+
 # These fields belong to wedding_settings table.
 SETTING_FIELDS = {
     "groom_father_name",
     "groom_mother_name",
     "bride_father_name",
     "bride_mother_name",
+
     "map_url",
     "phone",
     "message",
+
     "cover_image",
     "background_image",
+
     "background_color",
+    "primary_color",
+    "secondary_color",
     "text_color",
     "accent_color",
     "border_color",
     "card_background_color",
+
+    "font_family",
+
     "overlay_color",
     "overlay_opacity",
+
     "background_position",
     "background_size",
+
     "music_url",
     "video_url",
     "video_opacity",
+
     "flower_animation",
     "flower_color",
     "flower_density",
@@ -90,9 +106,10 @@ async def check_wedding_project(wedding_id: int):
         [wedding_id],
     )
 
-    projects = rows_as_dicts(result)
+    projects = await rows_as_dicts(result)
 
     if not projects:
+
         raise HTTPException(
             status_code=404,
             detail="Wedding project not found",
@@ -117,7 +134,9 @@ async def get_settings(
     admin=Depends(require_admin),
 ):
 
-    project = await check_wedding_project(wedding_id)
+    project = await check_wedding_project(
+        wedding_id,
+    )
 
     result = await execute(
         """
@@ -130,19 +149,20 @@ async def get_settings(
         [wedding_id],
     )
 
-    rows = rows_as_dicts(result)
+    rows = await rows_as_dicts(result)
 
     settings = rows[0] if rows else {}
 
     # Merge project information and settings.
-    # Project fields are read from weddings table.
     response = {
         **project,
         **settings,
     }
 
-    # Ensure wedding fields always come from weddings.
+    # Wedding project fields must always
+    # come from the weddings table.
     for field in PROJECT_FIELDS:
+
         response[field] = project.get(field)
 
     response["wedding_id"] = wedding_id
@@ -167,20 +187,26 @@ async def update_settings(
     admin=Depends(require_admin),
 ):
 
-    await check_wedding_project(wedding_id)
+    await check_wedding_project(
+        wedding_id,
+    )
 
     settings_data = data.model_dump(
         exclude_unset=True,
     )
 
     if not settings_data:
+
         return {
             "success": True,
             "message": "No wedding settings changes provided",
             "wedding_id": wedding_id,
         }
 
-    # Separate fields by database table.
+    # -----------------------------------------------------
+    # SEPARATE FIELDS BY DATABASE TABLE
+    # -----------------------------------------------------
+
     project_data = {
         key: value
         for key, value in settings_data.items()
@@ -194,7 +220,7 @@ async def update_settings(
     }
 
     # -----------------------------------------------------
-    # UPDATE weddings TABLE
+    # UPDATE WEDDINGS TABLE
     # -----------------------------------------------------
 
     if project_data:
@@ -221,12 +247,14 @@ async def update_settings(
         )
 
     # -----------------------------------------------------
-    # UPDATE wedding_settings TABLE
+    # UPDATE OR INSERT WEDDING SETTINGS
     # -----------------------------------------------------
 
     if wedding_settings_data:
 
-        fields = list(wedding_settings_data.keys())
+        fields = list(
+            wedding_settings_data.keys()
+        )
 
         values = [
             wedding_settings_data[field]
@@ -244,7 +272,7 @@ async def update_settings(
             [wedding_id],
         )
 
-        existing = rows_as_dicts(result)
+        existing = await rows_as_dicts(result)
 
         if existing:
 
@@ -256,7 +284,8 @@ async def update_settings(
             await execute(
                 f"""
                 UPDATE wedding_settings
-                SET {assignments},
+                SET
+                    {assignments},
                     updated_at = CURRENT_TIMESTAMP
                 WHERE wedding_id = ?
                 """,
@@ -276,7 +305,9 @@ async def update_settings(
                 + ["CURRENT_TIMESTAMP"]
             )
 
-            column_sql = ", ".join(columns)
+            column_sql = ", ".join(
+                columns
+            )
 
             await execute(
                 f"""
@@ -313,7 +344,9 @@ async def get_events(
     admin=Depends(require_admin),
 ):
 
-    await check_wedding_project(wedding_id)
+    await check_wedding_project(
+        wedding_id,
+    )
 
     result = await execute(
         """
@@ -342,7 +375,7 @@ async def get_events(
         [wedding_id],
     )
 
-    return rows_as_dicts(result)
+    return await rows_as_dicts(result)
 
 
 # =========================================================
@@ -365,15 +398,46 @@ async def create_event(
     admin=Depends(require_admin),
 ):
 
-    await check_wedding_project(wedding_id)
+    await check_wedding_project(
+        wedding_id,
+    )
 
-    title = data.title.strip()
+    # -----------------------------------------------------
+    # VALIDATE EVENT TITLE
+    # -----------------------------------------------------
+
+    title = (
+        data.title or ""
+    ).strip()
 
     if not title:
+
         raise HTTPException(
             status_code=400,
             detail="Event title is required",
         )
+
+    # -----------------------------------------------------
+    # VALIDATE SESSION
+    # -----------------------------------------------------
+
+    session = str(
+        data.session or ""
+    ).strip().lower()
+
+    if session not in (
+        "morning",
+        "evening",
+    ):
+
+        raise HTTPException(
+            status_code=400,
+            detail="Session must be morning or evening",
+        )
+
+    # -----------------------------------------------------
+    # INSERT EVENT
+    # -----------------------------------------------------
 
     await execute(
         """
@@ -396,7 +460,7 @@ async def create_event(
             data.event_time,
             data.location,
             data.description,
-            data.session,
+            session,
             data.sort_order,
         ],
     )
@@ -406,7 +470,7 @@ async def create_event(
         "message": "Wedding event created successfully",
         "wedding_id": wedding_id,
         "title": title,
-        "session": data.session,
+        "session": session,
     }
 
 
@@ -427,7 +491,9 @@ async def delete_event(
     admin=Depends(require_admin),
 ):
 
-    await check_wedding_project(wedding_id)
+    await check_wedding_project(
+        wedding_id,
+    )
 
     result = await execute(
         """
@@ -443,9 +509,10 @@ async def delete_event(
         ],
     )
 
-    events = rows_as_dicts(result)
+    events = await rows_as_dicts(result)
 
     if not events:
+
         raise HTTPException(
             status_code=404,
             detail="Event not found in this wedding project",

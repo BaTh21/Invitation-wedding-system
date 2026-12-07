@@ -2,6 +2,8 @@
 import secrets
 import string
 
+from typing import Optional
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -9,10 +11,23 @@ from fastapi import (
     Query,
 )
 
-from app.schemas import GuestInput
-from app.database import execute, rows_as_dicts
+from app.schemas import (
+    GuestInput,
+    GuestUpdate,
+)
+
+from app.database import (
+    execute,
+    rows_as_dicts,
+    create_unique_invitation_token,
+)
+
 from app.security import require_admin
 
+
+# =========================================================
+# ROUTER
+# =========================================================
 
 router = APIRouter(
     prefix="/guests",
@@ -25,6 +40,7 @@ router = APIRouter(
 # =========================================================
 
 def generate_invitation_code(length: int = 8) -> str:
+
     characters = string.ascii_uppercase + string.digits
 
     return "".join(
@@ -33,13 +49,15 @@ def generate_invitation_code(length: int = 8) -> str:
     )
 
 
+# =========================================================
+# CREATE UNIQUE INVITATION CODE
+# =========================================================
+
 async def create_unique_invitation_code(
     wedding_id: int,
-    requested_code: str = None,
+    requested_code: Optional[str] = None,
+    exclude_guest_id: Optional[int] = None,
 ) -> str:
-    """
-    Invitation codes are globally unique across all projects.
-    """
 
     if requested_code is not None:
 
@@ -51,17 +69,24 @@ async def create_unique_invitation_code(
                 detail="Invitation code cannot be empty",
             )
 
-        result = await execute(
-            """
+        query = """
             SELECT id
             FROM guests
             WHERE UPPER(invitation_code) = ?
-            LIMIT 1
-            """,
-            [code],
-        )
+        """
 
-        if rows_as_dicts(result):
+        params = [code]
+
+        if exclude_guest_id is not None:
+            query += " AND id != ?"
+            params.append(exclude_guest_id)
+
+        query += " LIMIT 1"
+
+        result = await execute(query, params)
+        existing = await rows_as_dicts(result)
+
+        if existing:
             raise HTTPException(
                 status_code=409,
                 detail="Invitation code already exists",
@@ -69,7 +94,7 @@ async def create_unique_invitation_code(
 
         return code
 
-    for _ in range(20):
+    for _ in range(30):
 
         code = generate_invitation_code()
 
@@ -83,13 +108,87 @@ async def create_unique_invitation_code(
             [code],
         )
 
-        if not rows_as_dicts(result):
+        existing = await rows_as_dicts(result)
+
+        if not existing:
             return code
 
     raise HTTPException(
         status_code=500,
         detail="Could not generate a unique invitation code",
     )
+
+
+# =========================================================
+# VALIDATE GUEST DATA
+# =========================================================
+
+def validate_guest_data(data: GuestInput):
+
+    guest_name = (data.name or "").strip()
+
+    if not guest_name:
+        raise HTTPException(
+            status_code=400,
+            detail="Guest name is required",
+        )
+
+    if data.invitation_type == "individual":
+
+        if data.max_guests != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Individual invitations must allow exactly 1 guest",
+            )
+
+    if not 1 <= data.max_guests <= 1000:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum guests must be between 1 and 1000",
+        )
+
+    return guest_name
+
+
+# =========================================================
+# VALIDATE MERGED GUEST UPDATE
+# =========================================================
+
+def validate_updated_guest(
+    guest_name: str,
+    invitation_type: str,
+    max_guests: int,
+):
+
+    if not guest_name.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Guest name is required",
+        )
+
+    if invitation_type not in (
+        "individual",
+        "family",
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid invitation type",
+        )
+
+    if not 1 <= max_guests <= 1000:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum guests must be between 1 and 1000",
+        )
+
+    if (
+        invitation_type == "individual"
+        and max_guests != 1
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Individual invitations must allow exactly 1 guest",
+        )
 
 
 # =========================================================
@@ -113,7 +212,7 @@ async def check_wedding_project(wedding_id: int):
         [wedding_id],
     )
 
-    projects = rows_as_dicts(result)
+    projects = await rows_as_dicts(result)
 
     if not projects:
         raise HTTPException(
@@ -125,7 +224,49 @@ async def check_wedding_project(wedding_id: int):
 
 
 # =========================================================
-# GUEST SELECT
+# CHECK PUBLISHED WEDDING
+# =========================================================
+
+async def check_published_wedding_by_slug(
+    wedding_slug: str,
+):
+
+    result = await execute(
+        """
+        SELECT
+            id,
+            slug,
+            groom_name,
+            bride_name,
+            status
+        FROM weddings
+        WHERE slug = ?
+        LIMIT 1
+        """,
+        [wedding_slug],
+    )
+
+    projects = await rows_as_dicts(result)
+
+    if not projects:
+        raise HTTPException(
+            status_code=404,
+            detail="Invitation not found",
+        )
+
+    project = projects[0]
+
+    if project.get("status") != "published":
+        raise HTTPException(
+            status_code=404,
+            detail="Invitation is not available",
+        )
+
+    return project
+
+
+# =========================================================
+# ADMIN GUEST SELECT
 # =========================================================
 
 GUEST_SELECT = """
@@ -137,11 +278,48 @@ GUEST_SELECT = """
         email,
         group_name,
         invitation_code,
+        invitation_token,
         invitation_type,
         max_guests,
-        invitation_title
+        invitation_title,
+        created_at
     FROM guests
 """
+
+
+# =========================================================
+# BUILD INVITATION URL
+# =========================================================
+
+def build_invitation_url(
+    wedding_slug: str,
+    invitation_token: str,
+) -> str:
+
+    return (
+        f"/w/{wedding_slug}"
+        f"?token={invitation_token}"
+    )
+
+
+# =========================================================
+# ATTACH INVITATION URL
+# =========================================================
+
+def attach_invitation_url(
+    guest: dict,
+    wedding_slug: str,
+):
+
+    token = guest.get("invitation_token")
+
+    guest["invitation_url"] = (
+        build_invitation_url(wedding_slug, token)
+        if token
+        else None
+    )
+
+    return guest
 
 
 # =========================================================
@@ -158,7 +336,7 @@ async def list_guests(
     _=Depends(require_admin),
 ):
 
-    await check_wedding_project(wedding_id)
+    project = await check_wedding_project(wedding_id)
 
     result = await execute(
         GUEST_SELECT
@@ -169,11 +347,24 @@ async def list_guests(
         [wedding_id],
     )
 
-    return rows_as_dicts(result)
+    guests = await rows_as_dicts(result)
+
+    for guest in guests:
+        attach_invitation_url(
+            guest,
+            project["slug"],
+        )
+
+    return {
+        "wedding_id": wedding_id,
+        "wedding_slug": project["slug"],
+        "total": len(guests),
+        "guests": guests,
+    }
 
 
 # =========================================================
-# ADD GUEST / CREATE INVITATION
+# ADD GUEST
 # =========================================================
 
 @router.post("", status_code=201)
@@ -182,65 +373,20 @@ async def add_guest(
     wedding_id: int = Query(
         ...,
         ge=1,
-        description="Wedding project ID",
     ),
     _=Depends(require_admin),
 ):
 
     project = await check_wedding_project(wedding_id)
 
-    # -----------------------------------------------------
-    # VALIDATE GUEST NAME
-    # -----------------------------------------------------
-
-    guest_name = (data.name or "").strip()
-
-    if not guest_name:
-        raise HTTPException(
-            status_code=400,
-            detail="Guest name is required",
-        )
-
-    # -----------------------------------------------------
-    # VALIDATE INVITATION TYPE
-    # -----------------------------------------------------
-
-    if data.invitation_type not in (
-        "individual",
-        "family",
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid invitation type",
-        )
-
-    if (
-        data.invitation_type == "individual"
-        and data.max_guests != 1
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Individual invitations must allow exactly 1 guest",
-        )
-
-    if not 1 <= data.max_guests <= 20:
-        raise HTTPException(
-            status_code=400,
-            detail="Maximum guests must be between 1 and 20",
-        )
-
-    # -----------------------------------------------------
-    # GENERATE INVITATION CODE
-    # -----------------------------------------------------
+    guest_name = validate_guest_data(data)
 
     code = await create_unique_invitation_code(
         wedding_id=wedding_id,
         requested_code=data.invitation_code,
     )
 
-    # -----------------------------------------------------
-    # INSERT GUEST
-    # -----------------------------------------------------
+    token = await create_unique_invitation_token()
 
     try:
 
@@ -253,11 +399,12 @@ async def add_guest(
                 email,
                 group_name,
                 invitation_code,
+                invitation_token,
                 invitation_type,
                 max_guests,
                 invitation_title
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 wedding_id,
@@ -266,6 +413,7 @@ async def add_guest(
                 str(data.email) if data.email else None,
                 data.group_name,
                 code,
+                token,
                 data.invitation_type,
                 data.max_guests,
                 data.invitation_title,
@@ -274,34 +422,27 @@ async def add_guest(
 
     except Exception as exc:
 
-        print(
-            "[GUEST CREATE ERROR]",
-            repr(exc),
-        )
+        print("[GUEST CREATE ERROR]", repr(exc))
 
         raise HTTPException(
             status_code=500,
             detail="Could not create invitation",
         ) from exc
 
-    # -----------------------------------------------------
-    # RETRIEVE CREATED GUEST
-    # -----------------------------------------------------
-
     result = await execute(
         GUEST_SELECT
         + """
         WHERE wedding_id = ?
-          AND invitation_code = ?
+          AND invitation_token = ?
         LIMIT 1
         """,
         [
             wedding_id,
-            code,
+            token,
         ],
     )
 
-    guests = rows_as_dicts(result)
+    guests = await rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
@@ -309,13 +450,231 @@ async def add_guest(
             detail="Invitation was created but could not be retrieved",
         )
 
+    guest = attach_invitation_url(
+        guests[0],
+        project["slug"],
+    )
+
     return {
         "message": "Invitation created successfully",
         "project": {
             "id": project["id"],
             "slug": project["slug"],
         },
-        "guest": guests[0],
+        "guest": guest,
+    }
+
+
+# =========================================================
+# EDIT GUEST - PARTIAL UPDATE
+# =========================================================
+
+@router.put("/{guest_id}")
+async def update_guest(
+    guest_id: int,
+    data: GuestUpdate,
+    wedding_id: int = Query(
+        ...,
+        ge=1,
+    ),
+    _=Depends(require_admin),
+):
+
+    project = await check_wedding_project(wedding_id)
+
+    result = await execute(
+        """
+        SELECT *
+        FROM guests
+        WHERE id = ?
+          AND wedding_id = ?
+        LIMIT 1
+        """,
+        [
+            guest_id,
+            wedding_id,
+        ],
+    )
+
+    existing_guests = await rows_as_dicts(result)
+
+    if not existing_guests:
+        raise HTTPException(
+            status_code=404,
+            detail="Guest not found",
+        )
+
+    existing = existing_guests[0]
+
+    # Only update fields supplied by the client.
+    update_data = data.model_dump(
+        exclude_unset=True,
+    )
+
+    if not update_data:
+        raise HTTPException(
+            status_code=400,
+            detail="No fields provided for update",
+        )
+
+    # Merge existing data with new data.
+    merged = {
+        "name": existing["name"],
+        "phone": existing.get("phone"),
+        "email": existing.get("email"),
+        "group_name": existing.get("group_name"),
+        "invitation_code": existing.get("invitation_code"),
+        "invitation_type": existing.get("invitation_type") or "individual",
+        "max_guests": existing.get("max_guests") or 1,
+        "invitation_title": existing.get("invitation_title"),
+    }
+
+    merged.update(update_data)
+
+    guest_name = (merged["name"] or "").strip()
+
+    validate_updated_guest(
+        guest_name=guest_name,
+        invitation_type=merged["invitation_type"],
+        max_guests=merged["max_guests"],
+    )
+
+    # Keep existing invitation code unless changed.
+    code = existing.get("invitation_code")
+
+    if "invitation_code" in update_data:
+
+        code = await create_unique_invitation_code(
+            wedding_id=wedding_id,
+            requested_code=update_data["invitation_code"],
+            exclude_guest_id=guest_id,
+        )
+
+    try:
+
+        await execute(
+            """
+            UPDATE guests
+            SET
+                name = ?,
+                phone = ?,
+                email = ?,
+                group_name = ?,
+                invitation_code = ?,
+                invitation_type = ?,
+                max_guests = ?,
+                invitation_title = ?
+            WHERE id = ?
+              AND wedding_id = ?
+            """,
+            [
+                guest_name,
+                merged["phone"],
+                str(merged["email"]) if merged["email"] else None,
+                merged["group_name"],
+                code,
+                merged["invitation_type"],
+                merged["max_guests"],
+                merged["invitation_title"],
+                guest_id,
+                wedding_id,
+            ],
+        )
+
+    except Exception as exc:
+
+        print("[GUEST UPDATE ERROR]", repr(exc))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Could not update guest",
+        ) from exc
+
+    result = await execute(
+        GUEST_SELECT
+        + """
+        WHERE id = ?
+          AND wedding_id = ?
+        LIMIT 1
+        """,
+        [
+            guest_id,
+            wedding_id,
+        ],
+    )
+
+    guests = await rows_as_dicts(result)
+
+    if not guests:
+        raise HTTPException(
+            status_code=500,
+            detail="Updated guest could not be retrieved",
+        )
+
+    guest = attach_invitation_url(
+        guests[0],
+        project["slug"],
+    )
+
+    return {
+        "message": "Guest updated successfully",
+        "guest": guest,
+    }
+
+
+# =========================================================
+# PUBLIC GUEST LOOKUP
+# =========================================================
+
+@router.get("/public/{wedding_slug}/{token}")
+async def get_public_guest_invitation(
+    wedding_slug: str,
+    token: str,
+):
+
+    project = await check_published_wedding_by_slug(
+        wedding_slug,
+    )
+
+    result = await execute(
+        """
+        SELECT
+            id,
+            name,
+            invitation_type,
+            max_guests,
+            invitation_title
+        FROM guests
+        WHERE wedding_id = ?
+          AND invitation_token = ?
+        LIMIT 1
+        """,
+        [
+            project["id"],
+            token,
+        ],
+    )
+
+    guests = await rows_as_dicts(result)
+
+    if not guests:
+        raise HTTPException(
+            status_code=404,
+            detail="Invitation not found or invalid token",
+        )
+
+    guest = guests[0]
+
+    return {
+        "wedding_id": project["id"],
+        "wedding_slug": project["slug"],
+        "guest": {
+            "id": guest["id"],
+            "name": guest["name"],
+            "invitation_type": guest["invitation_type"],
+            "max_guests": guest["max_guests"],
+            "invitation_title": guest["invitation_title"],
+        },
     }
 
 
@@ -333,7 +692,7 @@ async def get_guest(
     _=Depends(require_admin),
 ):
 
-    await check_wedding_project(wedding_id)
+    project = await check_wedding_project(wedding_id)
 
     result = await execute(
         GUEST_SELECT
@@ -348,7 +707,7 @@ async def get_guest(
         ],
     )
 
-    guests = rows_as_dicts(result)
+    guests = await rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
@@ -356,7 +715,10 @@ async def get_guest(
             detail="Guest not found in this wedding project",
         )
 
-    return guests[0]
+    return attach_invitation_url(
+        guests[0],
+        project["slug"],
+    )
 
 
 # =========================================================
@@ -389,13 +751,15 @@ async def delete_guest(
         ],
     )
 
-    if not rows_as_dicts(result):
+    guests = await rows_as_dicts(result)
+
+    if not guests:
         raise HTTPException(
             status_code=404,
-            detail="Guest not found in this wedding project",
+            detail="Guest not found",
         )
 
-    # Preserve RSVP history, but remove its guest relation.
+    # Preserve RSVP history.
     await execute(
         """
         UPDATE rsvps

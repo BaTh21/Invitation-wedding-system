@@ -1,8 +1,8 @@
-
 import React, { useState } from "react";
 
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Card,
@@ -27,6 +27,15 @@ import {
   Visibility,
   CheckCircle,
   CloudUpload,
+  Dashboard,
+  FolderOpen,
+  Celebration,
+  Favorite,
+  Palette,
+  Image,
+  MusicNote,
+  Event,
+  Groups,
 } from "@mui/icons-material";
 
 import { useNavigate } from "react-router-dom";
@@ -35,19 +44,22 @@ import api from "../api";
 import ProjectImageManager from "../components/ProjectImageManager";
 
 // ======================================================
-// KHMER ROYAL COLORS
+// KHMER ROYAL COLORS - SAME AS ADMINDASHBOARD
 // ======================================================
 
 const COLORS = {
-  background: "#1A0911",
-  paper: "#2B101B",
+  background: "#FAF7F2",
+  backgroundDark: "#1A0911",
+  backgroundLight: "#2B101B",
   burgundy: "#650F22",
   primary: "#8B1735",
   gold: "#D4AF37",
   lightGold: "#F4D77A",
-  text: "#FFF5E1",
-  muted: "#D7C4A3",
+  cream: "#FFFDF8",
+  text: "#3B2530",
+  muted: "#82717A",
   border: "rgba(212,175,55,0.35)",
+  card: "#FFFDF8",
 };
 
 // ======================================================
@@ -120,49 +132,134 @@ const getCreatedProject = (data) => {
   );
 };
 
-const SectionTitle = ({ children }) => (
-  <Box sx={{ mb: 2 }}>
-    <Typography
-      sx={{
-        color: COLORS.gold,
-        fontSize: 18,
-        fontWeight: 700,
-      }}
+// ======================================================
+// SECTION TITLE
+// ======================================================
+
+const SectionTitle = ({ children, icon }) => (
+  <Box sx={{ mb: 2.5 }}>
+    <Stack
+      direction="row"
+      spacing={1.2}
+      alignItems="center"
+      sx={{ mb: 1.5 }}
     >
-      {children}
-    </Typography>
+      {icon && (
+        <Avatar
+          sx={{
+            width: 38,
+            height: 38,
+            bgcolor: "rgba(101,15,34,0.09)",
+            color: COLORS.burgundy,
+          }}
+        >
+          {icon}
+        </Avatar>
+      )}
+
+      <Typography
+        sx={{
+          color: COLORS.burgundy,
+          fontSize: { xs: 16, md: 18 },
+          fontWeight: 800,
+        }}
+      >
+        {children}
+      </Typography>
+    </Stack>
 
     <Divider
       sx={{
-        mt: 1,
         borderColor: COLORS.border,
       }}
     />
   </Box>
 );
 
+// ======================================================
+// FIELD STYLE
+// ======================================================
+
 const fieldStyle = {
   "& .MuiInputLabel-root": {
     color: COLORS.muted,
   },
+
   "& .MuiInputLabel-root.Mui-focused": {
-    color: COLORS.lightGold,
+    color: COLORS.burgundy,
   },
+
   "& .MuiOutlinedInput-root": {
     color: COLORS.text,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 2,
+
     "& fieldset": {
-      borderColor: COLORS.border,
+      borderColor: "rgba(101,15,34,0.18)",
     },
+
     "&:hover fieldset": {
       borderColor: COLORS.gold,
     },
+
     "&.Mui-focused fieldset": {
-      borderColor: COLORS.gold,
+      borderColor: COLORS.burgundy,
+      borderWidth: 1.5,
     },
   },
+
   "& .MuiSelect-icon": {
-    color: COLORS.gold,
+    color: COLORS.burgundy,
   },
+
+  "& .MuiFormHelperText-root": {
+    color: COLORS.muted,
+  },
+};
+
+// ======================================================
+// BUTTON STYLES
+// ======================================================
+
+const outlineButtonStyle = {
+  color: COLORS.burgundy,
+  borderColor: COLORS.burgundy,
+  borderRadius: 2,
+  fontWeight: 700,
+
+  "&:hover": {
+    borderColor: COLORS.gold,
+    backgroundColor: "rgba(212,175,55,0.08)",
+  },
+};
+
+const goldButtonStyle = {
+  background: COLORS.gold,
+  color: COLORS.backgroundDark,
+  borderRadius: 2,
+  fontWeight: 800,
+  boxShadow: "0 4px 12px rgba(212,175,55,0.18)",
+
+  "&:hover": {
+    background: COLORS.lightGold,
+    boxShadow: "0 6px 16px rgba(212,175,55,0.25)",
+  },
+
+  "&.Mui-disabled": {
+    background: "rgba(212,175,55,0.4)",
+    color: COLORS.backgroundDark,
+  },
+};
+
+// ======================================================
+// COMMON PAPER STYLE
+// ======================================================
+
+const paperStyle = {
+  background: COLORS.cream,
+  border: `1px solid ${COLORS.border}`,
+  borderRadius: 3,
+  boxShadow: "0 5px 22px rgba(59,37,48,0.06)",
 };
 
 // ======================================================
@@ -183,6 +280,18 @@ export default function CreateWeddingProject() {
   const [success, setSuccess] = useState("");
 
   const [createdProject, setCreatedProject] = useState(null);
+
+  // ====================================================
+  // NAVIGATION
+  // ====================================================
+
+  const handleBackToProjects = () => {
+    navigate("/admin/projects");
+  };
+
+  const handleBackToDashboard = () => {
+    navigate("/admin/dashboard");
+  };
 
   // ====================================================
   // HANDLE FORM CHANGE
@@ -293,15 +402,23 @@ export default function CreateWeddingProject() {
     setLoading(true);
 
     try {
+      // PROJECT SETTINGS
+
       const settings = {
         groom_name: form.groom_name.trim(),
         bride_name: form.bride_name.trim(),
 
-        groom_father_name: form.groom_father_name.trim(),
-        groom_mother_name: form.groom_mother_name.trim(),
+        groom_father_name:
+          form.groom_father_name.trim(),
 
-        bride_father_name: form.bride_father_name.trim(),
-        bride_mother_name: form.bride_mother_name.trim(),
+        groom_mother_name:
+          form.groom_mother_name.trim(),
+
+        bride_father_name:
+          form.bride_father_name.trim(),
+
+        bride_mother_name:
+          form.bride_mother_name.trim(),
 
         wedding_date: form.wedding_date,
         wedding_time: form.wedding_time,
@@ -336,6 +453,8 @@ export default function CreateWeddingProject() {
         flower_count: form.flower_count,
       };
 
+      // PROJECT EVENTS
+
       const projectEvents = events
         .filter(
           (item) =>
@@ -353,6 +472,8 @@ export default function CreateWeddingProject() {
           description: item.description.trim(),
           sort_order: index,
         }));
+
+      // REQUEST PAYLOAD
 
       const payload = {
         groom_name: form.groom_name.trim(),
@@ -372,9 +493,18 @@ export default function CreateWeddingProject() {
         gallery: [],
       };
 
+      console.log("[CREATE PROJECT] Payload:", payload);
+
+      // API REQUEST
+
       const response = await api.post(
         "/projects/",
         payload
+      );
+
+      console.log(
+        "[CREATE PROJECT] Response:",
+        response.data
       );
 
       const project = getCreatedProject(response.data);
@@ -390,6 +520,7 @@ export default function CreateWeddingProject() {
       setSuccess(
         "បង្កើត Wedding Project បានជោគជ័យ! ឥឡូវនេះអ្នកអាច Upload រូបភាពបាន។"
       );
+
     } catch (err) {
       console.error("Create project error:", err);
 
@@ -404,6 +535,7 @@ export default function CreateWeddingProject() {
           ? detail
           : JSON.stringify(detail)
       );
+
     } finally {
       setLoading(false);
     }
@@ -422,7 +554,7 @@ export default function CreateWeddingProject() {
 
     if (slug) {
       window.open(
-        `/invitation/${slug}`,
+        `/w/${encodeURIComponent(slug)}`,
         "_blank",
         "noopener,noreferrer"
       );
@@ -434,15 +566,148 @@ export default function CreateWeddingProject() {
   };
 
   // ====================================================
-  // BACK TO PROJECTS
+  // HEADER COMPONENT
   // ====================================================
 
-  const handleBackToProjects = () => {
-    navigate("/admin/projects");
-  };
+  const PageHeader = ({ title, subtitle, children }) => (
+    <Box
+      sx={{
+        background:
+          "linear-gradient(135deg, #1A0911 0%, #650F22 65%, #8B1735 100%)",
+        color: COLORS.cream,
+        px: { xs: 2, sm: 3, md: 5 },
+        pt: { xs: 3, md: 4 },
+        pb: { xs: 3, md: 4 },
+        borderBottom: `3px solid ${COLORS.gold}`,
+      }}
+    >
+      <Container maxWidth="xl">
+        {/* BRAND ROW */}
+
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          alignItems={{ xs: "flex-start", sm: "center" }}
+          justifyContent="space-between"
+          spacing={2}
+        >
+          <Stack
+            direction="row"
+            alignItems="center"
+            spacing={1.5}
+          >
+            <Avatar
+              sx={{
+                width: 52,
+                height: 52,
+                bgcolor: COLORS.gold,
+                color: COLORS.backgroundDark,
+              }}
+            >
+              <Celebration sx={{ fontSize: 30 }} />
+            </Avatar>
+
+            <Box>
+              <Typography
+                sx={{
+                  fontWeight: 800,
+                  fontSize: { xs: 18, md: 21 },
+                  color: COLORS.cream,
+                }}
+              >
+                Khmer Wedding Admin
+              </Typography>
+
+              <Typography
+                sx={{
+                  color: "rgba(255,253,248,0.72)",
+                  fontSize: 12,
+                  letterSpacing: 0.5,
+                }}
+              >
+                Multi-Project Management System
+              </Typography>
+            </Box>
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            flexWrap="wrap"
+            useFlexGap
+          >
+            <Button
+              variant="outlined"
+              startIcon={<ArrowBack />}
+              onClick={handleBackToProjects}
+              sx={{
+                color: COLORS.cream,
+                borderColor: "rgba(255,253,248,0.55)",
+                fontWeight: 700,
+
+                "&:hover": {
+                  borderColor: COLORS.gold,
+                  bgcolor: "rgba(212,175,55,0.1)",
+                },
+              }}
+            >
+              Back to Projects
+            </Button>
+
+            <Button
+              variant="outlined"
+              startIcon={<Dashboard />}
+              onClick={handleBackToDashboard}
+              sx={{
+                color: COLORS.lightGold,
+                borderColor: COLORS.gold,
+                fontWeight: 700,
+
+                "&:hover": {
+                  borderColor: COLORS.lightGold,
+                  bgcolor: "rgba(212,175,55,0.1)",
+                },
+              }}
+            >
+              Dashboard
+            </Button>
+          </Stack>
+        </Stack>
+
+        <Divider
+          sx={{
+            my: 3,
+            borderColor: "rgba(212,175,55,0.35)",
+          }}
+        />
+
+        <Typography
+          variant="h4"
+          sx={{
+            color: COLORS.cream,
+            fontWeight: 800,
+            fontSize: { xs: 25, md: 32 },
+          }}
+        >
+          {title}
+        </Typography>
+
+        <Typography
+          sx={{
+            mt: 1,
+            color: "rgba(255,253,248,0.78)",
+            fontSize: { xs: 13, md: 15 },
+          }}
+        >
+          {subtitle}
+        </Typography>
+
+        {children}
+      </Container>
+    </Box>
+  );
 
   // ====================================================
-  // CREATED PROJECT VIEW
+  // SUCCESS VIEW
   // ====================================================
 
   if (createdProject) {
@@ -450,99 +715,128 @@ export default function CreateWeddingProject() {
       <Box
         sx={{
           minHeight: "100vh",
-          py: 4,
-          background: COLORS.background,
-          color: COLORS.text,
+          bgcolor: COLORS.background,
+          pb: 5,
         }}
       >
-        <Container maxWidth="lg">
+        <PageHeader
+          title="Wedding Project Created"
+          subtitle="គម្រោងអាពាហ៍ពិពាហ៍របស់អ្នកត្រូវបានបង្កើតដោយជោគជ័យ"
+        />
+
+        <Container maxWidth="xl" sx={{ mt: 4 }}>
           <Paper
             sx={{
+              ...paperStyle,
               p: { xs: 2, md: 4 },
-              background: COLORS.paper,
-              border: `1px solid ${COLORS.border}`,
-              borderRadius: 3,
             }}
           >
             <Stack
-              direction="row"
+              direction={{ xs: "column", sm: "row" }}
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              justifyContent="space-between"
               spacing={2}
-              alignItems="center"
               sx={{ mb: 3 }}
             >
-              <CheckCircle
-                sx={{
-                  color: "#66BB6A",
-                  fontSize: 38,
-                }}
-              />
-
-              <Box>
-                <Typography
-                  variant="h5"
-                  fontWeight={700}
-                  color={COLORS.gold}
+              <Stack
+                direction="row"
+                spacing={2}
+                alignItems="center"
+              >
+                <Avatar
+                  sx={{
+                    width: 55,
+                    height: 55,
+                    bgcolor: "rgba(46,125,50,0.1)",
+                    color: "#2E7D32",
+                  }}
                 >
-                  Wedding Project Created
-                </Typography>
+                  <CheckCircle sx={{ fontSize: 34 }} />
+                </Avatar>
 
-                <Typography color={COLORS.muted}>
-                  Project ID: {createdProject.id}
-                </Typography>
-              </Box>
+                <Box>
+                  <Typography
+                    variant="h5"
+                    fontWeight={800}
+                    color={COLORS.burgundy}
+                  >
+                    Project Created Successfully
+                  </Typography>
+
+                  <Typography color={COLORS.muted}>
+                    Project ID: {createdProject.id}
+                  </Typography>
+                </Box>
+              </Stack>
+
+              <Button
+                variant="contained"
+                startIcon={<Visibility />}
+                onClick={handleOpenInvitation}
+                sx={goldButtonStyle}
+              >
+                Open Invitation
+              </Button>
             </Stack>
 
             {success && (
-              <Alert
-                severity="success"
-                sx={{ mb: 3 }}
-              >
+              <Alert severity="success" sx={{ mb: 3 }}>
                 {success}
               </Alert>
             )}
 
             {error && (
-              <Alert
-                severity="error"
-                sx={{ mb: 3 }}
-              >
+              <Alert severity="error" sx={{ mb: 3 }}>
                 {error}
               </Alert>
             )}
 
-            <Box sx={{ mb: 4 }}>
-              <Typography
-                variant="h6"
-                color={COLORS.text}
-                fontWeight={700}
-              >
-                {createdProject.groom_name ||
-                  form.groom_name}{" "}
-                &{" "}
-                {createdProject.bride_name ||
-                  form.bride_name}
-              </Typography>
-
-              <Typography color={COLORS.muted}>
-                {createdProject.wedding_date ||
-                  form.wedding_date}
-              </Typography>
-            </Box>
-
-            <Divider
+            <Card
               sx={{
-                mb: 3,
-                borderColor: COLORS.border,
+                mb: 4,
+                background: "#FFF9ED",
+                border: `1px solid ${COLORS.border}`,
+                borderRadius: 2,
               }}
-            />
+            >
+              <CardContent>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  sx={{ mb: 1 }}
+                >
+                  <Favorite sx={{ color: COLORS.burgundy }} />
 
-            <SectionTitle>
-              <CloudUpload
-                sx={{
-                  verticalAlign: "middle",
-                  mr: 1,
-                }}
-              />
+                  <Typography
+                    fontWeight={800}
+                    color={COLORS.burgundy}
+                  >
+                    Wedding Information
+                  </Typography>
+                </Stack>
+
+                <Typography
+                  variant="h5"
+                  fontWeight={800}
+                  color={COLORS.text}
+                >
+                  {createdProject.groom_name || form.groom_name}
+                  {" & "}
+                  {createdProject.bride_name || form.bride_name}
+                </Typography>
+
+                <Typography color={COLORS.muted} sx={{ mt: 1 }}>
+                  {createdProject.wedding_date || form.wedding_date}
+                </Typography>
+
+                <Typography color={COLORS.muted}>
+                  {createdProject.venue || form.venue}
+                </Typography>
+              </CardContent>
+            </Card>
+
+            <SectionTitle icon={<CloudUpload />}>
               Project Image Manager
             </SectionTitle>
 
@@ -558,43 +852,60 @@ export default function CreateWeddingProject() {
               projectId={createdProject.id}
             />
 
-            <Stack
-              direction={{
-                xs: "column",
-                sm: "row",
+            <Divider
+              sx={{
+                mt: 4,
+                mb: 3,
+                borderColor: COLORS.border,
               }}
+            />
+
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
               spacing={2}
-              sx={{ mt: 4 }}
             >
-              <Button
-                variant="outlined"
-                startIcon={<ArrowBack />}
-                onClick={handleBackToProjects}
-                sx={{
-                  color: COLORS.gold,
-                  borderColor: COLORS.gold,
-                }}
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={2}
               >
-                Back to Projects
-              </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<ArrowBack />}
+                  onClick={handleBackToProjects}
+                  sx={outlineButtonStyle}
+                >
+                  Back to Projects
+                </Button>
+
+                <Button
+                  variant="outlined"
+                  startIcon={<Dashboard />}
+                  onClick={handleBackToDashboard}
+                  sx={outlineButtonStyle}
+                >
+                  Dashboard
+                </Button>
+              </Stack>
 
               <Button
                 variant="contained"
                 startIcon={<Visibility />}
                 onClick={handleOpenInvitation}
-                sx={{
-                  background: COLORS.gold,
-                  color: "#2B101B",
-                  fontWeight: 700,
-                  "&:hover": {
-                    background: COLORS.lightGold,
-                  },
-                }}
+                sx={goldButtonStyle}
               >
                 Open Invitation
               </Button>
             </Stack>
           </Paper>
+
+          <Typography
+            textAlign="center"
+            color={COLORS.muted}
+            sx={{ mt: 4, fontSize: 13 }}
+          >
+            Khmer Wedding Multi-Project Management System
+          </Typography>
         </Container>
       </Box>
     );
@@ -608,86 +919,50 @@ export default function CreateWeddingProject() {
     <Box
       sx={{
         minHeight: "100vh",
-        py: 4,
-        background: COLORS.background,
-        color: COLORS.text,
+        bgcolor: COLORS.background,
+        pb: 5,
       }}
     >
-      <Container maxWidth="lg">
-        <Paper
-          sx={{
-            p: { xs: 2, md: 4 },
-            background: COLORS.paper,
-            border: `1px solid ${COLORS.border}`,
-            borderRadius: 3,
-          }}
+      {/* HEADER */}
+
+      <PageHeader
+        title="Create Wedding Project"
+        subtitle="បង្កើតគម្រោងអាពាហ៍ពិពាហ៍ខ្មែរបែប Khmer Royal Luxury"
+      />
+
+      <Container maxWidth="xl" sx={{ mt: 4 }}>
+        {error && (
+          <Alert
+            severity="error"
+            sx={{
+              mb: 3,
+              borderRadius: 2,
+            }}
+          >
+            {error}
+          </Alert>
+        )}
+
+        <Box
+          component="form"
+          onSubmit={handleSubmit}
         >
-          {/* HEADER */}
+          {/* ======================================== */}
+          {/* COUPLE INFORMATION */}
+          {/* ======================================== */}
 
-          <Stack
-            direction={{
-              xs: "column",
-              sm: "row",
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
             }}
-            justifyContent="space-between"
-            alignItems={{
-              xs: "flex-start",
-              sm: "center",
-            }}
-            spacing={2}
-            sx={{ mb: 4 }}
           >
-            <Box>
-              <Typography
-                variant="h4"
-                fontWeight={800}
-                color={COLORS.gold}
-              >
-                Create Wedding Project
-              </Typography>
-
-              <Typography
-                color={COLORS.muted}
-                sx={{ mt: 1 }}
-              >
-                បង្កើតគម្រោងអាពាហ៍ពិពាហ៍ខ្មែរបែប
-                Khmer Royal Luxury
-              </Typography>
-            </Box>
-
-            <Button
-              startIcon={<ArrowBack />}
-              onClick={handleBackToProjects}
-              sx={{
-                color: COLORS.gold,
-              }}
-            >
-              Back
-            </Button>
-          </Stack>
-
-          {error && (
-            <Alert
-              severity="error"
-              sx={{ mb: 3 }}
-            >
-              {error}
-            </Alert>
-          )}
-
-          <Box
-            component="form"
-            onSubmit={handleSubmit}
-          >
-            {/* ======================================== */}
-            {/* COUPLE INFORMATION */}
-            {/* ======================================== */}
-
-            <SectionTitle>
+            <SectionTitle icon={<Favorite />}>
               ១. ព័ត៌មានកូនកំលោះ និងកូនក្រមុំ
             </SectionTitle>
 
-            <Grid container spacing={2} sx={{ mb: 4 }}>
+            <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
                 <TextField
                   fullWidth
@@ -712,16 +987,24 @@ export default function CreateWeddingProject() {
                 />
               </Grid>
             </Grid>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* PARENTS */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* PARENTS */}
+          {/* ======================================== */}
 
-            <SectionTitle>
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
+            }}
+          >
+            <SectionTitle icon={<Groups />}>
               ២. ព័ត៌មានមាតាបិតា
             </SectionTitle>
 
-            <Grid container spacing={2} sx={{ mb: 4 }}>
+            <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
                 <TextField
                   fullWidth
@@ -766,16 +1049,24 @@ export default function CreateWeddingProject() {
                 />
               </Grid>
             </Grid>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* WEDDING INFORMATION */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* WEDDING INFORMATION */}
+          {/* ======================================== */}
 
-            <SectionTitle>
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
+            }}
+          >
+            <SectionTitle icon={<Event />}>
               ៣. ព័ត៌មានថ្ងៃអាពាហ៍ពិពាហ៍
             </SectionTitle>
 
-            <Grid container spacing={2} sx={{ mb: 4 }}>
+            <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
                 <TextField
                   fullWidth
@@ -785,9 +1076,7 @@ export default function CreateWeddingProject() {
                   name="wedding_date"
                   value={form.wedding_date}
                   onChange={handleChange}
-                  InputLabelProps={{
-                    shrink: true,
-                  }}
+                  InputLabelProps={{ shrink: true }}
                   sx={fieldStyle}
                 />
               </Grid>
@@ -800,9 +1089,7 @@ export default function CreateWeddingProject() {
                   name="wedding_time"
                   value={form.wedding_time}
                   onChange={handleChange}
-                  InputLabelProps={{
-                    shrink: true,
-                  }}
+                  InputLabelProps={{ shrink: true }}
                   sx={fieldStyle}
                 />
               </Grid>
@@ -865,12 +1152,20 @@ export default function CreateWeddingProject() {
                 />
               </Grid>
             </Grid>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* EVENTS */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* EVENTS */}
+          {/* ======================================== */}
 
-            <SectionTitle>
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
+            }}
+          >
+            <SectionTitle icon={<Event />}>
               ៤. កម្មវិធីពិធីមង្គលការ
             </SectionTitle>
 
@@ -879,11 +1174,13 @@ export default function CreateWeddingProject() {
                 <Card
                   key={index}
                   sx={{
-                    background: COLORS.background,
+                    background: "#FFFFFF",
                     border: `1px solid ${COLORS.border}`,
+                    borderRadius: 2,
+                    boxShadow: "none",
                   }}
                 >
-                  <CardContent>
+                  <CardContent sx={{ p: { xs: 2, md: 3 } }}>
                     <Stack
                       direction="row"
                       justifyContent="space-between"
@@ -891,14 +1188,15 @@ export default function CreateWeddingProject() {
                       sx={{ mb: 2 }}
                     >
                       <Typography
-                        fontWeight={700}
-                        color={COLORS.gold}
+                        fontWeight={800}
+                        color={COLORS.burgundy}
                       >
                         កម្មវិធីទី {index + 1}
                       </Typography>
 
                       {events.length > 1 && (
                         <Button
+                          type="button"
                           color="error"
                           startIcon={<Delete />}
                           onClick={() =>
@@ -940,9 +1238,7 @@ export default function CreateWeddingProject() {
                               e.target.value
                             )
                           }
-                          InputLabelProps={{
-                            shrink: true,
-                          }}
+                          InputLabelProps={{ shrink: true }}
                           sx={fieldStyle}
                         />
                       </Grid>
@@ -960,9 +1256,7 @@ export default function CreateWeddingProject() {
                               e.target.value
                             )
                           }
-                          InputLabelProps={{
-                            shrink: true,
-                          }}
+                          InputLabelProps={{ shrink: true }}
                           sx={fieldStyle}
                         />
                       </Grid>
@@ -1007,23 +1301,28 @@ export default function CreateWeddingProject() {
             </Stack>
 
             <Button
+              type="button"
               variant="outlined"
               startIcon={<Add />}
               onClick={handleAddEvent}
-              sx={{
-                mb: 4,
-                color: COLORS.gold,
-                borderColor: COLORS.gold,
-              }}
+              sx={outlineButtonStyle}
             >
               បន្ថែមកម្មវិធី
             </Button>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* MEDIA SETTINGS */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* MEDIA SETTINGS */}
+          {/* ======================================== */}
 
-            <SectionTitle>
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
+            }}
+          >
+            <SectionTitle icon={<Image />}>
               ៥. រូបភាព វីដេអូ និងតន្ត្រី
             </SectionTitle>
 
@@ -1035,7 +1334,7 @@ export default function CreateWeddingProject() {
               រួច Upload រូបភាពតាម Project Image Manager។
             </Typography>
 
-            <Grid container spacing={2} sx={{ mb: 4 }}>
+            <Grid container spacing={2}>
               <Grid item xs={12}>
                 <TextField
                   fullWidth
@@ -1095,25 +1394,56 @@ export default function CreateWeddingProject() {
               </Grid>
 
               <Grid item xs={12}>
-                <Typography color={COLORS.muted}>
-                  Video Opacity
-                </Typography>
-
-                <Slider
-                  value={form.overlay_opacity}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  onChange={(_, value) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      overlay_opacity: value,
-                    }))
-                  }
+                <Box
                   sx={{
-                    color: COLORS.gold,
+                    p: 2,
+                    borderRadius: 2,
+                    bgcolor: "#FFF9ED",
+                    border: `1px solid ${COLORS.border}`,
                   }}
-                />
+                >
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                  >
+                    <Typography
+                      fontWeight={700}
+                      color={COLORS.burgundy}
+                    >
+                      <MusicNote
+                        sx={{
+                          verticalAlign: "middle",
+                          mr: 1,
+                        }}
+                      />
+                      Video Overlay Opacity
+                    </Typography>
+
+                    <Typography
+                      fontWeight={800}
+                      color={COLORS.burgundy}
+                    >
+                      {Math.round(form.overlay_opacity * 100)}%
+                    </Typography>
+                  </Stack>
+
+                  <Slider
+                    value={form.overlay_opacity}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(_, value) =>
+                      setForm((previous) => ({
+                        ...previous,
+                        overlay_opacity: value,
+                      }))
+                    }
+                    sx={{
+                      color: COLORS.gold,
+                    }}
+                  />
+                </Box>
               </Grid>
 
               <Grid item xs={12}>
@@ -1134,16 +1464,24 @@ export default function CreateWeddingProject() {
                 </TextField>
               </Grid>
             </Grid>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* FLOWER SETTINGS */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* FLOWER SETTINGS */}
+          {/* ======================================== */}
 
-            <SectionTitle>
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
+            }}
+          >
+            <SectionTitle icon={<Favorite />}>
               ៦. Flower Animation Settings
             </SectionTitle>
 
-            <Grid container spacing={2} sx={{ mb: 4 }}>
+            <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
                 <TextField
                   select
@@ -1158,8 +1496,13 @@ export default function CreateWeddingProject() {
                   }
                   sx={fieldStyle}
                 >
-                  <MenuItem value="true">Enabled</MenuItem>
-                  <MenuItem value="false">Disabled</MenuItem>
+                  <MenuItem value="true">
+                    Enabled
+                  </MenuItem>
+
+                  <MenuItem value="false">
+                    Disabled
+                  </MenuItem>
                 </TextField>
               </Grid>
 
@@ -1185,23 +1528,37 @@ export default function CreateWeddingProject() {
                 />
               </Grid>
             </Grid>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* THEME SETTINGS */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* THEME SETTINGS */}
+          {/* ======================================== */}
 
-            <SectionTitle>
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+              mb: 3,
+            }}
+          >
+            <SectionTitle icon={<Palette />}>
               ៧. Khmer Royal Theme Settings
             </SectionTitle>
 
-            <Grid container spacing={2} sx={{ mb: 4 }}>
+            <Grid container spacing={2}>
               {[
                 ["Primary Color", "primary_color"],
                 ["Secondary Color", "secondary_color"],
                 ["Background Color", "background_color"],
                 ["Text Color", "text_color"],
               ].map(([label, name]) => (
-                <Grid item xs={12} sm={6} md={3} key={name}>
+                <Grid
+                  item
+                  xs={12}
+                  sm={6}
+                  md={3}
+                  key={name}
+                >
                   <TextField
                     fullWidth
                     type="color"
@@ -1211,14 +1568,13 @@ export default function CreateWeddingProject() {
                     onChange={handleChange}
                     sx={{
                       ...fieldStyle,
+
                       "& input": {
                         minHeight: 40,
                         cursor: "pointer",
                       },
                     }}
-                    InputLabelProps={{
-                      shrink: true,
-                    }}
+                    InputLabelProps={{ shrink: true }}
                   />
                 </Grid>
               ))}
@@ -1295,33 +1651,30 @@ export default function CreateWeddingProject() {
                 </TextField>
               </Grid>
             </Grid>
+          </Paper>
 
-            {/* ======================================== */}
-            {/* SUBMIT */}
-            {/* ======================================== */}
+          {/* ======================================== */}
+          {/* FORM ACTIONS */}
+          {/* ======================================== */}
 
-            <Divider
-              sx={{
-                mb: 3,
-                borderColor: COLORS.border,
-              }}
-            />
-
+          <Paper
+            sx={{
+              ...paperStyle,
+              p: { xs: 2, md: 3 },
+            }}
+          >
             <Stack
-              direction={{
-                xs: "column",
-                sm: "row",
-              }}
-              justifyContent="flex-end"
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "stretch", sm: "center" }}
               spacing={2}
             >
               <Button
+                type="button"
                 variant="outlined"
                 onClick={handleBackToProjects}
-                sx={{
-                  color: COLORS.gold,
-                  borderColor: COLORS.gold,
-                }}
+                startIcon={<ArrowBack />}
+                sx={outlineButtonStyle}
               >
                 Cancel
               </Button>
@@ -1341,14 +1694,9 @@ export default function CreateWeddingProject() {
                   )
                 }
                 sx={{
+                  ...goldButtonStyle,
                   px: 4,
                   py: 1.3,
-                  background: COLORS.gold,
-                  color: "#2B101B",
-                  fontWeight: 800,
-                  "&:hover": {
-                    background: COLORS.lightGold,
-                  },
                 }}
               >
                 {loading
@@ -1356,8 +1704,26 @@ export default function CreateWeddingProject() {
                   : "Create Wedding Project"}
               </Button>
             </Stack>
-          </Box>
-        </Paper>
+          </Paper>
+        </Box>
+
+        {/* FOOTER */}
+
+        <Box sx={{ textAlign: "center", mt: 4 }}>
+          <Typography
+            fontWeight={700}
+            color={COLORS.burgundy}
+          >
+            Khmer Wedding Admin
+          </Typography>
+
+          <Typography
+            variant="caption"
+            color={COLORS.muted}
+          >
+            Multi-Project Management System
+          </Typography>
+        </Box>
       </Container>
     </Box>
   );

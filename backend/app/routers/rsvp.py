@@ -6,8 +6,16 @@ from fastapi import (
     Query,
 )
 
-from app.schemas import RSVPInput
-from app.database import execute, rows_as_dicts
+from app.schemas import (
+    RSVPInput,
+    PublicRSVPInput,
+)
+
+from app.database import (
+    execute,
+    rows_as_dicts,
+)
+
 from app.security import require_admin
 
 
@@ -28,6 +36,8 @@ async def check_wedding_project(wedding_id: int):
         SELECT
             id,
             slug,
+            groom_name,
+            bride_name,
             status
         FROM weddings
         WHERE id = ?
@@ -36,7 +46,7 @@ async def check_wedding_project(wedding_id: int):
         [wedding_id],
     )
 
-    projects = rows_as_dicts(result)
+    projects = await rows_as_dicts(result)
 
     if not projects:
         raise HTTPException(
@@ -48,14 +58,17 @@ async def check_wedding_project(wedding_id: int):
 
 
 # =========================================================
-# VALIDATE PUBLIC PROJECT
+# CHECK PUBLISHED PROJECT BY ID
 # =========================================================
 
 async def check_published_project(wedding_id: int):
 
     project = await check_wedding_project(wedding_id)
 
-    if str(project.get("status") or "").lower() != "published":
+    if str(
+        project.get("status") or ""
+    ).lower() != "published":
+
         raise HTTPException(
             status_code=404,
             detail="Wedding invitation is not available",
@@ -65,80 +78,62 @@ async def check_published_project(wedding_id: int):
 
 
 # =========================================================
-# SUBMIT PUBLIC RSVP
+# CHECK PUBLISHED PROJECT BY SLUG
 # =========================================================
 
-@router.post("", status_code=201)
-async def submit_rsvp(
-    data: RSVPInput,
-    wedding_id: int = Query(
-        ...,
-        ge=1,
-        description="Wedding project ID",
-    ),
+async def check_published_project_by_slug(
+    wedding_slug: str,
 ):
-
-    # -----------------------------------------------------
-    # 1. CHECK PUBLISHED PROJECT
-    # -----------------------------------------------------
-
-    await check_published_project(wedding_id)
-
-    # -----------------------------------------------------
-    # 2. VALIDATE INVITATION CODE
-    # -----------------------------------------------------
-
-    invitation_code = (
-        data.invitation_code.strip().upper()
-        if data.invitation_code
-        else ""
-    )
-
-    if not invitation_code:
-        raise HTTPException(
-            status_code=400,
-            detail="Invitation code is required",
-        )
 
     result = await execute(
         """
         SELECT
             id,
-            wedding_id,
-            name,
-            phone,
-            invitation_type,
-            max_guests,
-            invitation_title
-        FROM guests
-        WHERE wedding_id = ?
-          AND UPPER(invitation_code) = ?
+            slug,
+            groom_name,
+            bride_name,
+            status
+        FROM weddings
+        WHERE slug = ?
         LIMIT 1
         """,
-        [
-            wedding_id,
-            invitation_code,
-        ],
+        [wedding_slug],
     )
 
-    invitations = rows_as_dicts(result)
+    projects = await rows_as_dicts(result)
 
-    if not invitations:
+    if not projects:
         raise HTTPException(
             status_code=404,
-            detail="Invalid invitation code",
+            detail="Wedding invitation not found",
         )
 
-    invitation = invitations[0]
+    project = projects[0]
 
-    guest_id = invitation["id"]
+    if str(
+        project.get("status") or ""
+    ).lower() != "published":
 
-    # -----------------------------------------------------
-    # 3. VALIDATE ATTENDANCE
-    # -----------------------------------------------------
+        raise HTTPException(
+            status_code=404,
+            detail="Wedding invitation is not available",
+        )
+
+    return project
+
+
+# =========================================================
+# VALIDATE RSVP DATA
+# =========================================================
+
+def validate_rsvp_data(
+    attendance: str,
+    guests_count: int,
+    max_guests: int,
+):
 
     attendance = str(
-        data.attendance or ""
+        attendance or ""
     ).strip().lower()
 
     if attendance not in (
@@ -151,23 +146,33 @@ async def submit_rsvp(
             detail="Attendance must be yes, no, or maybe",
         )
 
-    # -----------------------------------------------------
-    # 4. VALIDATE GUEST COUNT
-    # -----------------------------------------------------
+    try:
+        guests_count = int(guests_count)
+        max_guests = int(max_guests or 1)
 
-    max_guests = int(
-        invitation.get("max_guests") or 1
-    )
+    except (TypeError, ValueError):
 
-    guests_count = int(data.guests_count)
-
-    if guests_count < 1:
         raise HTTPException(
             status_code=400,
-            detail="Guest count must be at least 1",
+            detail="Invalid guest count",
+        )
+
+    if not 1 <= guests_count <= 1000:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Guest count must be between 1 and 1000",
+        )
+
+    if not 1 <= max_guests <= 1000:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid invitation guest limit",
         )
 
     if guests_count > max_guests:
+
         raise HTTPException(
             status_code=400,
             detail=(
@@ -176,26 +181,43 @@ async def submit_rsvp(
             ),
         )
 
-    # -----------------------------------------------------
-    # 5. USE INVITATION OWNER INFORMATION
-    # -----------------------------------------------------
+    return attendance, guests_count
 
-    guest_name = invitation.get("name") or ""
 
-    phone = (
-        data.phone.strip()
-        if data.phone and data.phone.strip()
-        else invitation.get("phone")
-    )
+# =========================================================
+# SAVE RSVP
+# =========================================================
+
+async def save_guest_rsvp(
+    wedding_id: int,
+    invitation: dict,
+    attendance: str,
+    guests_count: int,
+    message: str = "",
+):
+    """
+    Create or update RSVP for one invitation.
+
+    Every invitation can have only one latest RSVP record
+    in this workflow.
+    """
+
+    guest_id = invitation["id"]
+
+    guest_name = (
+        invitation.get("name") or ""
+    ).strip()
+
+    phone = invitation.get("phone")
 
     message = (
-        data.message.strip()
-        if data.message
+        message.strip()
+        if message
         else ""
     )
 
     # -----------------------------------------------------
-    # 6. CHECK EXISTING RSVP
+    # CHECK EXISTING RSVP
     # -----------------------------------------------------
 
     existing_result = await execute(
@@ -213,19 +235,18 @@ async def submit_rsvp(
         ],
     )
 
-    existing_rsvps = rows_as_dicts(
+    existing_rsvps = await rows_as_dicts(
         existing_result
     )
 
     # -----------------------------------------------------
-    # 7. UPDATE OR CREATE RSVP
+    # UPDATE OR CREATE RSVP
     # -----------------------------------------------------
 
     try:
 
         if existing_rsvps:
 
-            # Update the most recent RSVP for this invitation.
             rsvp_id = existing_rsvps[0]["id"]
 
             await execute(
@@ -296,7 +317,9 @@ async def submit_rsvp(
         ) from exc
 
     return {
-        "message": "Your response has been received. Thank you!",
+        "message": (
+            "Your response has been received. Thank you!"
+        ),
         "action": action,
         "wedding_id": wedding_id,
         "guest_id": guest_id,
@@ -304,6 +327,201 @@ async def submit_rsvp(
         "attendance": attendance,
         "guests_count": guests_count,
     }
+
+
+# =========================================================
+# PUBLIC RSVP - SECURE INVITATION TOKEN
+# =========================================================
+
+@router.post(
+    "/public/{wedding_slug}/{token}",
+    status_code=200,
+)
+async def submit_public_token_rsvp(
+    wedding_slug: str,
+    token: str,
+    data: PublicRSVPInput,
+):
+    """
+    Submit RSVP using the guest's private invitation token.
+
+    Guest identity is obtained from the database.
+    Client cannot choose guest_id, guest_name, or phone.
+    """
+
+    # -----------------------------------------------------
+    # 1. CHECK PUBLISHED WEDDING
+    # -----------------------------------------------------
+
+    project = await check_published_project_by_slug(
+        wedding_slug,
+    )
+
+    wedding_id = project["id"]
+
+    # -----------------------------------------------------
+    # 2. FIND GUEST USING TOKEN
+    # -----------------------------------------------------
+
+    result = await execute(
+        """
+        SELECT
+            id,
+            wedding_id,
+            name,
+            phone,
+            invitation_type,
+            max_guests,
+            invitation_title
+        FROM guests
+        WHERE wedding_id = ?
+          AND invitation_token = ?
+        LIMIT 1
+        """,
+        [
+            wedding_id,
+            token,
+        ],
+    )
+
+    invitations = await rows_as_dicts(result)
+
+    if not invitations:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Invitation not found or invalid token",
+        )
+
+    invitation = invitations[0]
+
+    # -----------------------------------------------------
+    # 3. VALIDATE GUEST COUNT
+    # -----------------------------------------------------
+
+    max_guests = int(
+        invitation.get("max_guests") or 1
+    )
+
+    attendance, guests_count = validate_rsvp_data(
+        attendance=data.attendance,
+        guests_count=data.guests_count,
+        max_guests=max_guests,
+    )
+
+    # -----------------------------------------------------
+    # 4. SAVE RSVP
+    # -----------------------------------------------------
+
+    return await save_guest_rsvp(
+        wedding_id=wedding_id,
+        invitation=invitation,
+        attendance=attendance,
+        guests_count=guests_count,
+        message=data.message or "",
+    )
+
+
+# =========================================================
+# LEGACY PUBLIC RSVP - INVITATION CODE
+# =========================================================
+
+@router.post("", status_code=200)
+async def submit_rsvp(
+    data: RSVPInput,
+    wedding_id: int = Query(
+        ...,
+        ge=1,
+        description="Wedding project ID",
+    ),
+):
+    """
+    Legacy RSVP endpoint.
+
+    Preserved for older frontend pages that use invitation_code.
+    New invitation pages should use the secure token endpoint.
+    """
+
+    # -----------------------------------------------------
+    # 1. CHECK PUBLISHED PROJECT
+    # -----------------------------------------------------
+
+    await check_published_project(wedding_id)
+
+    # -----------------------------------------------------
+    # 2. VALIDATE INVITATION CODE
+    # -----------------------------------------------------
+
+    invitation_code = (
+        data.invitation_code.strip().upper()
+        if data.invitation_code
+        else ""
+    )
+
+    if not invitation_code:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invitation code is required",
+        )
+
+    result = await execute(
+        """
+        SELECT
+            id,
+            wedding_id,
+            name,
+            phone,
+            invitation_type,
+            max_guests,
+            invitation_title
+        FROM guests
+        WHERE wedding_id = ?
+          AND UPPER(invitation_code) = ?
+        LIMIT 1
+        """,
+        [
+            wedding_id,
+            invitation_code,
+        ],
+    )
+
+    invitations = await rows_as_dicts(result)
+
+    if not invitations:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Invalid invitation code",
+        )
+
+    invitation = invitations[0]
+
+    # -----------------------------------------------------
+    # 3. VALIDATE RSVP
+    # -----------------------------------------------------
+
+    max_guests = int(
+        invitation.get("max_guests") or 1
+    )
+
+    attendance, guests_count = validate_rsvp_data(
+        attendance=data.attendance,
+        guests_count=data.guests_count,
+        max_guests=max_guests,
+    )
+
+    # -----------------------------------------------------
+    # 4. SAVE RSVP
+    # -----------------------------------------------------
+
+    return await save_guest_rsvp(
+        wedding_id=wedding_id,
+        invitation=invitation,
+        attendance=attendance,
+        guests_count=guests_count,
+        message=data.message or "",
+    )
 
 
 # =========================================================
@@ -340,7 +558,7 @@ async def list_rsvps(
         [wedding_id],
     )
 
-    return rows_as_dicts(result)
+    return await rows_as_dicts(result)
 
 
 # =========================================================
@@ -363,36 +581,48 @@ async def rsvp_stats(
         SELECT
             COUNT(*) AS total_responses,
 
-            SUM(
-                CASE
-                    WHEN attendance = 'yes'
-                    THEN 1
-                    ELSE 0
-                END
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN attendance = 'yes'
+                        THEN 1
+                        ELSE 0
+                    END
+                ),
+                0
             ) AS attending,
 
-            SUM(
-                CASE
-                    WHEN attendance = 'no'
-                    THEN 1
-                    ELSE 0
-                END
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN attendance = 'no'
+                        THEN 1
+                        ELSE 0
+                    END
+                ),
+                0
             ) AS not_attending,
 
-            SUM(
-                CASE
-                    WHEN attendance = 'maybe'
-                    THEN 1
-                    ELSE 0
-                END
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN attendance = 'maybe'
+                        THEN 1
+                        ELSE 0
+                    END
+                ),
+                0
             ) AS maybe,
 
-            SUM(
-                CASE
-                    WHEN attendance = 'yes'
-                    THEN guests_count
-                    ELSE 0
-                END
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN attendance = 'yes'
+                        THEN guests_count
+                        ELSE 0
+                    END
+                ),
+                0
             ) AS total_attending_guests
 
         FROM rsvps
@@ -401,9 +631,10 @@ async def rsvp_stats(
         [wedding_id],
     )
 
-    stats = rows_as_dicts(result)
+    stats = await rows_as_dicts(result)
 
     if not stats:
+
         return {
             "total_responses": 0,
             "attending": 0,
