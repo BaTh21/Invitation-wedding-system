@@ -1,4 +1,3 @@
-
 from fastapi import (
     APIRouter,
     Depends,
@@ -36,6 +35,7 @@ router = APIRouter(
 # =========================================================
 # CREATE PROJECT
 # POST /api/projects/
+# ADMIN ONLY
 # =========================================================
 
 @router.post(
@@ -47,8 +47,13 @@ async def create_wedding_project(
     admin=Depends(require_admin),
 ):
     try:
-
         project = await create_project(data)
+
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Wedding project could not be created.",
+            )
 
         return {
             "success": True,
@@ -57,28 +62,27 @@ async def create_wedding_project(
         }
 
     except ValueError as exc:
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
-        )
+        ) from exc
+
+    except HTTPException:
+        raise
 
     except Exception as exc:
-
-        print(
-            "CREATE PROJECT ERROR:",
-            repr(exc),
-        )
+        print("CREATE PROJECT ERROR:", repr(exc))
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create wedding project.",
-        )
+        ) from exc
 
 
 # =========================================================
 # LIST ALL PROJECTS
 # GET /api/projects/
+# ADMIN ONLY
 # =========================================================
 
 @router.get("/")
@@ -86,7 +90,6 @@ async def get_all_projects(
     admin=Depends(require_admin),
 ):
     try:
-
         projects = await list_projects()
 
         return {
@@ -96,22 +99,18 @@ async def get_all_projects(
         }
 
     except Exception as exc:
-
-        print(
-            "LIST PROJECTS ERROR:",
-            repr(exc),
-        )
+        print("LIST PROJECTS ERROR:", repr(exc))
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to load wedding projects.",
-        )
+        ) from exc
 
 
 # =========================================================
 # GET PROJECT BY ID
 # GET /api/projects/id/{project_id}
-# Keep this route before /{slug}.
+# ADMIN ONLY
 # =========================================================
 
 @router.get("/id/{project_id}")
@@ -119,15 +118,10 @@ async def get_project_admin(
     project_id: int,
     admin=Depends(require_admin),
 ):
-
     try:
-
-        project = await get_project_by_id(
-            project_id
-        )
+        project = await get_project_by_id(project_id)
 
         if not project:
-
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Wedding project not found.",
@@ -142,21 +136,18 @@ async def get_project_admin(
         raise
 
     except Exception as exc:
-
-        print(
-            "GET PROJECT BY ID ERROR:",
-            repr(exc),
-        )
+        print("GET PROJECT BY ID ERROR:", repr(exc))
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to load wedding project.",
-        )
+        ) from exc
 
 
 # =========================================================
 # UPDATE PROJECT
 # PUT /api/projects/{project_id}
+# ADMIN ONLY
 # =========================================================
 
 @router.put("/{project_id}")
@@ -165,16 +156,13 @@ async def update_wedding_project(
     data: WeddingProjectUpdate,
     admin=Depends(require_admin),
 ):
-
     try:
-
         project = await update_project(
             project_id,
             data,
         )
 
         if not project:
-
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Wedding project not found.",
@@ -187,31 +175,27 @@ async def update_wedding_project(
         }
 
     except ValueError as exc:
-
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
-        )
+        ) from exc
 
     except HTTPException:
         raise
 
     except Exception as exc:
-
-        print(
-            "UPDATE PROJECT ERROR:",
-            repr(exc),
-        )
+        print("UPDATE PROJECT ERROR:", repr(exc))
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update wedding project.",
-        )
+        ) from exc
 
 
 # =========================================================
 # DELETE PROJECT
 # DELETE /api/projects/{project_id}
+# ADMIN ONLY
 # =========================================================
 
 @router.delete("/{project_id}")
@@ -219,15 +203,10 @@ async def delete_wedding_project(
     project_id: int,
     admin=Depends(require_admin),
 ):
-
     try:
-
-        deleted = await delete_project(
-            project_id
-        )
+        deleted = await delete_project(project_id)
 
         if not deleted:
-
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Wedding project not found.",
@@ -242,37 +221,33 @@ async def delete_wedding_project(
         raise
 
     except Exception as exc:
-
-        print(
-            "DELETE PROJECT ERROR:",
-            repr(exc),
-        )
+        print("DELETE PROJECT ERROR:", repr(exc))
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete wedding project.",
-        )
+        ) from exc
 
 
 # =========================================================
-# PUBLIC WEDDING INVITATION BY SLUG
+# PUBLIC WEDDING INVITATION
 # GET /api/projects/{slug}
-# Example: /api/projects/sok-srey
+#
+# Example:
+# GET /api/projects/sok-srey
+#
+# Only published projects are returned.
+# No public guest list.
 # =========================================================
 
 @router.get("/{slug}")
 async def get_public_wedding_project(
     slug: str,
 ):
-
     try:
-
-        project = await get_project_by_slug(
-            slug
-        )
+        project = await get_project_by_slug(slug)
 
         if not project:
-
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Wedding invitation not found or not published.",
@@ -287,13 +262,10 @@ async def get_public_wedding_project(
         raise
 
     except Exception as exc:
-
-        print(
-            "PUBLIC WEDDING ERROR:",
-            repr(exc),
-        )
+        print("PUBLIC WEDDING ERROR:", repr(exc))
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to load wedding invitation.",
-        )
+        ) from exc
+

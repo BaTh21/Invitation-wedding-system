@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     admin_email: str = "admin@gmail.com"
     admin_password: str = "admin123"
 
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",

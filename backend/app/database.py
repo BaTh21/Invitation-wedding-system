@@ -1,4 +1,6 @@
 
+from typing import Any, Dict, List, Optional
+
 from libsql_client import create_client
 
 from app.config import settings
@@ -9,10 +11,15 @@ from app.config import settings
 # =========================================================
 
 if not settings.turso_database_url:
-    raise RuntimeError("TURSO_DATABASE_URL is missing")
+    raise RuntimeError(
+        "TURSO_DATABASE_URL is missing"
+    )
 
 if not settings.turso_auth_token:
-    raise RuntimeError("TURSO_AUTH_TOKEN is missing")
+    raise RuntimeError(
+        "TURSO_AUTH_TOKEN is missing"
+    )
+
 
 DATABASE_URL = settings.turso_database_url.replace(
     "libsql://",
@@ -24,13 +31,12 @@ DATABASE_URL = settings.turso_database_url.replace(
 # DATABASE EXECUTION
 # =========================================================
 
-async def execute(sql: str, args: list | tuple = ()):
+async def execute(
+    sql: str,
+    args: Optional[List[Any]] = None,
+):
     """
-    Execute SQL using Turso/libSQL.
-
-    Supports:
-        await execute("SELECT * FROM weddings")
-        await execute("SELECT * FROM weddings WHERE id = ?", (1,))
+    Execute SQL statement using Turso database.
     """
 
     async with create_client(
@@ -38,59 +44,808 @@ async def execute(sql: str, args: list | tuple = ()):
         auth_token=settings.turso_auth_token,
     ) as client:
 
-        if args:
-            return await client.execute(sql, list(args))
-
-        return await client.execute(sql)
+        return await client.execute(
+            sql,
+            args or [],
+        )
 
 
 # =========================================================
 # RESULT CONVERSION
 # =========================================================
 
-def rows_as_dicts(result):
+async def rows_as_dicts(result) -> List[Dict[str, Any]]:
     """
-    Convert libSQL rows into list of dictionaries.
+    Convert Turso ResultSet into a list of dictionaries.
     """
 
+    columns = list(result.columns or [])
+
+    rows = []
+
+    for row in result.rows or []:
+        rows.append(
+            dict(zip(columns, row))
+        )
+
+    return rows
+
+
+# =========================================================
+# FETCH HELPERS
+# =========================================================
+
+async def fetch_all(
+    sql: str,
+    args: Optional[List[Any]] = None,
+) -> List[Dict[str, Any]]:
+
+    result = await execute(sql, args)
+
+    return await rows_as_dicts(result)
+
+
+async def fetch_one(
+    sql: str,
+    args: Optional[List[Any]] = None,
+) -> Optional[Dict[str, Any]]:
+
+    rows = await fetch_all(sql, args)
+
+    return rows[0] if rows else None
+
+
+# =========================================================
+# TABLE HELPERS
+# =========================================================
+
+def _validate_identifier(name: str):
+    """
+    Validate SQL identifiers used in internal migrations.
+    """
+
+    if not name:
+        raise ValueError(
+            "SQL identifier cannot be empty"
+        )
+
+    if not name.replace("_", "").isalnum():
+        raise ValueError(
+            f"Invalid SQL identifier: {name}"
+        )
+
+
+async def table_exists(
+    table_name: str,
+) -> bool:
+
+    _validate_identifier(table_name)
+
+    result = await fetch_one(
+        """
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'table'
+          AND name = ?
+        """,
+        [table_name],
+    )
+
+    return result is not None
+
+
+async def get_table_columns(
+    table_name: str,
+) -> List[str]:
+
+    _validate_identifier(table_name)
+
+    result = await execute(
+        f"PRAGMA table_info({table_name})"
+    )
+
+    rows = await rows_as_dicts(result)
+
     return [
-        dict(zip(result.columns, row))
-        for row in result.rows
+        row["name"]
+        for row in rows
     ]
 
 
-# =========================================================
-# SAFE TABLE COLUMN MIGRATION
-# =========================================================
-
 async def add_column_if_missing(
-    table: str,
-    column: str,
-    definition: str,
+    table_name: str,
+    column_name: str,
+    column_definition: str,
 ):
     """
-    Add a column only when it does not exist.
-
-    Table and column names are supplied only by
-    the fixed migration definitions below.
+    Add a column only when it does not already exist.
     """
 
-    result = await execute(
-        f"PRAGMA table_info({table})"
-    )
+    _validate_identifier(table_name)
+    _validate_identifier(column_name)
 
-    existing_columns = {
-        row["name"]
-        for row in rows_as_dicts(result)
-    }
+    columns = await get_table_columns(table_name)
 
-    if column not in existing_columns:
+    if column_name not in columns:
 
         await execute(
-            f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
+            f"""
+            ALTER TABLE {table_name}
+            ADD COLUMN {column_name} {column_definition}
+            """
         )
 
-        print(f"Added column: {table}.{column}")
+
+async def create_index(
+    index_name: str,
+    table_name: str,
+    columns: str,
+    unique: bool = False,
+):
+    """
+    Create an index if it does not already exist.
+    """
+
+    _validate_identifier(index_name)
+    _validate_identifier(table_name)
+
+    column_names = [
+        item.strip()
+        for item in columns.split(",")
+    ]
+
+    for column_name in column_names:
+        _validate_identifier(column_name)
+
+    unique_sql = "UNIQUE " if unique else ""
+
+    await execute(
+        f"""
+        CREATE {unique_sql}INDEX IF NOT EXISTS {index_name}
+        ON {table_name} ({", ".join(column_names)})
+        """
+    )
+
+
+# =========================================================
+# USERS TABLE
+# =========================================================
+
+async def migrate_users():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'admin',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "name": "TEXT",
+        "email": "TEXT",
+        "password_hash": "TEXT",
+        "role": "TEXT NOT NULL DEFAULT 'admin'",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "users",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_users_email",
+        "users",
+        "email",
+    )
+
+
+# =========================================================
+# WEDDINGS TABLE
+# =========================================================
+
+async def migrate_weddings():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS weddings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            groom_name TEXT,
+            bride_name TEXT,
+            slug TEXT,
+            wedding_date TEXT,
+            wedding_time TEXT,
+            venue TEXT,
+            address TEXT,
+            design TEXT DEFAULT 'floral3d',
+            status TEXT DEFAULT 'draft',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "groom_name": "TEXT",
+        "bride_name": "TEXT",
+        "slug": "TEXT",
+        "wedding_date": "TEXT",
+        "wedding_time": "TEXT",
+        "venue": "TEXT",
+        "address": "TEXT",
+        "design": "TEXT DEFAULT 'floral3d'",
+        "status": "TEXT DEFAULT 'draft'",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "weddings",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_weddings_slug",
+        "weddings",
+        "slug",
+    )
+
+    await create_index(
+        "idx_weddings_status",
+        "weddings",
+        "status",
+    )
+
+
+# =========================================================
+# WEDDING SETTINGS TABLE
+# =========================================================
+
+async def migrate_wedding_settings():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS wedding_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            wedding_id INTEGER,
+
+            groom_name TEXT,
+            bride_name TEXT,
+
+            groom_father_name TEXT,
+            groom_mother_name TEXT,
+            bride_father_name TEXT,
+            bride_mother_name TEXT,
+
+            wedding_date TEXT,
+            wedding_time TEXT,
+            venue TEXT,
+            address TEXT,
+            map_url TEXT,
+            phone TEXT,
+            message TEXT,
+
+            cover_image TEXT,
+            background_image TEXT,
+
+            background_color TEXT,
+            primary_color TEXT,
+            secondary_color TEXT,
+            text_color TEXT,
+            accent_color TEXT,
+            border_color TEXT,
+            card_background_color TEXT,
+            font_family TEXT,
+
+            overlay_color TEXT,
+            overlay_opacity REAL,
+
+            background_position TEXT,
+            background_size TEXT,
+
+            music_url TEXT,
+            video_url TEXT,
+            video_opacity REAL,
+
+            flower_animation INTEGER,
+            flower_color TEXT,
+            flower_density INTEGER,
+
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "wedding_id": "INTEGER",
+
+        "groom_name": "TEXT",
+        "bride_name": "TEXT",
+
+        "groom_father_name": "TEXT",
+        "groom_mother_name": "TEXT",
+        "bride_father_name": "TEXT",
+        "bride_mother_name": "TEXT",
+
+        "wedding_date": "TEXT",
+        "wedding_time": "TEXT",
+        "venue": "TEXT",
+        "address": "TEXT",
+        "map_url": "TEXT",
+        "phone": "TEXT",
+        "message": "TEXT",
+
+        "cover_image": "TEXT",
+        "background_image": "TEXT",
+
+        "background_color": "TEXT",
+        "primary_color": "TEXT",
+        "secondary_color": "TEXT",
+        "text_color": "TEXT",
+        "accent_color": "TEXT",
+        "border_color": "TEXT",
+        "card_background_color": "TEXT",
+        "font_family": "TEXT",
+
+        "overlay_color": "TEXT",
+        "overlay_opacity": "REAL",
+
+        "background_position": "TEXT",
+        "background_size": "TEXT",
+
+        "music_url": "TEXT",
+        "video_url": "TEXT",
+        "video_opacity": "REAL",
+
+        "flower_animation": "INTEGER",
+        "flower_color": "TEXT",
+        "flower_density": "INTEGER",
+
+        "updated_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "wedding_settings",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_wedding_settings_wedding_id",
+        "wedding_settings",
+        "wedding_id",
+    )
+
+
+# =========================================================
+# WEDDING EVENTS TABLE
+# =========================================================
+
+async def migrate_wedding_events():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS wedding_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            wedding_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            event_date TEXT,
+            event_time TEXT,
+            location TEXT,
+            description TEXT,
+            session TEXT DEFAULT 'morning',
+            sort_order INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "wedding_id": "INTEGER",
+        "title": "TEXT",
+        "event_date": "TEXT",
+        "event_time": "TEXT",
+        "location": "TEXT",
+        "description": "TEXT",
+        "session": "TEXT DEFAULT 'morning'",
+        "sort_order": "INTEGER DEFAULT 0",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "wedding_events",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_wedding_events_wedding_id",
+        "wedding_events",
+        "wedding_id",
+    )
+
+
+# =========================================================
+# GUESTS TABLE
+# =========================================================
+
+async def migrate_guests():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS guests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            wedding_id INTEGER,
+            name TEXT NOT NULL,
+            phone TEXT,
+            email TEXT,
+            group_name TEXT,
+            invitation_code TEXT,
+            invitation_type TEXT,
+            max_guests INTEGER DEFAULT 1,
+            invitation_title TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "wedding_id": "INTEGER",
+        "name": "TEXT",
+        "phone": "TEXT",
+        "email": "TEXT",
+        "group_name": "TEXT",
+        "invitation_code": "TEXT",
+        "invitation_type": "TEXT",
+        "max_guests": "INTEGER DEFAULT 1",
+        "invitation_title": "TEXT",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "guests",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_guests_wedding_id",
+        "guests",
+        "wedding_id",
+    )
+
+    await create_index(
+        "idx_guests_invitation_code",
+        "guests",
+        "invitation_code",
+    )
+
+
+# =========================================================
+# RSVPS TABLE
+# =========================================================
+
+async def migrate_rsvps():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS rsvps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            wedding_id INTEGER,
+            guest_id INTEGER,
+            invitation_code TEXT,
+            guest_name TEXT,
+            phone TEXT,
+            status TEXT,
+            attendance TEXT,
+            guests_count INTEGER DEFAULT 1,
+            message TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "wedding_id": "INTEGER",
+        "guest_id": "INTEGER",
+        "invitation_code": "TEXT",
+        "guest_name": "TEXT",
+        "phone": "TEXT",
+        "status": "TEXT",
+        "attendance": "TEXT",
+        "guests_count": "INTEGER DEFAULT 1",
+        "message": "TEXT",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "rsvps",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_rsvps_wedding_id",
+        "rsvps",
+        "wedding_id",
+    )
+
+    await create_index(
+        "idx_rsvps_guest_id",
+        "rsvps",
+        "guest_id",
+    )
+
+
+# =========================================================
+# GALLERY TABLE
+# =========================================================
+
+async def migrate_gallery():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS gallery (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            wedding_id INTEGER,
+            image_url TEXT NOT NULL,
+            caption TEXT,
+            sort_order INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    columns = {
+        "wedding_id": "INTEGER",
+        "image_url": "TEXT",
+        "caption": "TEXT",
+        "sort_order": "INTEGER DEFAULT 0",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "gallery",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_gallery_wedding_id",
+        "gallery",
+        "wedding_id",
+    )
+
+
+# =========================================================
+# PROJECT IMAGES TABLE
+# =========================================================
+
+async def migrate_project_images():
+
+    await execute(
+        """
+        CREATE TABLE IF NOT EXISTS project_images (
+            public_id TEXT PRIMARY KEY,
+            wedding_id INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            image_url TEXT NOT NULL,
+            sort_order INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    # Support existing project_images tables.
+    # If public_id was missing, add it as a nullable column.
+    # SQLite cannot add a PRIMARY KEY through ALTER TABLE.
+    columns = {
+        "public_id": "TEXT",
+        "wedding_id": "INTEGER",
+        "category": "TEXT",
+        "image_url": "TEXT",
+        "sort_order": "INTEGER DEFAULT 0",
+        "created_at": "TEXT",
+    }
+
+    for name, definition in columns.items():
+
+        await add_column_if_missing(
+            "project_images",
+            name,
+            definition,
+        )
+
+    await create_index(
+        "idx_project_images_public_id",
+        "project_images",
+        "public_id",
+        unique=True,
+    )
+
+    await create_index(
+        "idx_project_images_wedding_id",
+        "project_images",
+        "wedding_id",
+    )
+
+    await create_index(
+        "idx_project_images_category",
+        "project_images",
+        "category",
+    )
+
+
+# =========================================================
+# LEGACY WEDDING MIGRATION
+# =========================================================
+
+async def migrate_legacy_wedding():
+    """
+    Move old single-wedding settings and related data
+    into a project when no project exists yet.
+    """
+
+    old_settings = await fetch_one(
+        """
+        SELECT *
+        FROM wedding_settings
+        WHERE id = 1
+        """
+    )
+
+    if not old_settings:
+        return
+
+    existing_project = await fetch_one(
+        """
+        SELECT id
+        FROM weddings
+        LIMIT 1
+        """
+    )
+
+    if existing_project:
+        return
+
+    groom = old_settings.get("groom_name") or ""
+    bride = old_settings.get("bride_name") or ""
+
+    base_slug = "legacy-wedding"
+
+    slug = base_slug
+    suffix = 1
+
+    while await fetch_one(
+        """
+        SELECT id
+        FROM weddings
+        WHERE slug = ?
+        """,
+        [slug],
+    ):
+
+        suffix += 1
+        slug = f"{base_slug}-{suffix}"
+
+    await execute(
+        """
+        INSERT INTO weddings (
+            groom_name,
+            bride_name,
+            slug,
+            wedding_date,
+            wedding_time,
+            venue,
+            address,
+            design,
+            status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            groom,
+            bride,
+            slug,
+            old_settings.get("wedding_date"),
+            old_settings.get("wedding_time"),
+            old_settings.get("venue"),
+            old_settings.get("address"),
+            "floral3d",
+            "published",
+        ],
+    )
+
+    project = await fetch_one(
+        """
+        SELECT id
+        FROM weddings
+        WHERE slug = ?
+        """,
+        [slug],
+    )
+
+    if not project:
+        return
+
+    wedding_id = project["id"]
+
+    # Attach old settings to the legacy project.
+    await execute(
+        """
+        UPDATE wedding_settings
+        SET wedding_id = ?
+        WHERE id = 1
+          AND wedding_id IS NULL
+        """,
+        [wedding_id],
+    )
+
+    # Attach old records that do not belong to a project.
+    for table in (
+        "wedding_events",
+        "guests",
+        "rsvps",
+        "gallery",
+    ):
+
+        if not await table_exists(table):
+            continue
+
+        columns = await get_table_columns(table)
+
+        if "wedding_id" not in columns:
+            continue
+
+        await execute(
+            f"""
+            UPDATE {table}
+            SET wedding_id = ?
+            WHERE wedding_id IS NULL
+            """,
+            [wedding_id],
+        )
+
+
+# =========================================================
+# RUN ALL MIGRATIONS
+# =========================================================
+
+async def run_migrations():
+
+    print("[MIGRATION] Starting database migrations...")
+
+    await migrate_users()
+    await migrate_weddings()
+    await migrate_wedding_settings()
+    await migrate_wedding_events()
+    await migrate_guests()
+    await migrate_rsvps()
+    await migrate_gallery()
+    await migrate_project_images()
+    await migrate_legacy_wedding()
+
+    print("[MIGRATION] All database migrations completed.")
 
 
 # =========================================================
@@ -99,439 +854,8 @@ async def add_column_if_missing(
 
 async def init_db():
 
-    statements = [
+    print("[DATABASE] Initializing Turso database...")
 
-        # -------------------------------------------------
-        # USERS
-        # -------------------------------------------------
+    await run_migrations()
 
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT,
-            email TEXT UNIQUE,
-            password_hash TEXT,
-            role TEXT DEFAULT 'admin'
-        )
-        """,
-
-        # -------------------------------------------------
-        # WEDDING SETTINGS
-        # Legacy table retained for existing data.
-        # -------------------------------------------------
-
-        """
-        CREATE TABLE IF NOT EXISTS wedding_settings (
-            id INTEGER PRIMARY KEY,
-            groom_name TEXT,
-            bride_name TEXT,
-            wedding_date TEXT,
-            venue TEXT
-        )
-        """,
-
-        # -------------------------------------------------
-        # WEDDINGS
-        # -------------------------------------------------
-
-        """
-        CREATE TABLE IF NOT EXISTS weddings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            groom_name TEXT NOT NULL,
-            bride_name TEXT NOT NULL,
-            slug TEXT NOT NULL UNIQUE,
-            wedding_date TEXT DEFAULT '',
-            wedding_time TEXT DEFAULT '',
-            venue TEXT DEFAULT '',
-            address TEXT DEFAULT '',
-            design TEXT DEFAULT 'floral3d',
-            status TEXT DEFAULT 'draft',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-        """,
-
-        # -------------------------------------------------
-        # WEDDING EVENTS
-        # -------------------------------------------------
-
-        """
-        CREATE TABLE IF NOT EXISTS wedding_events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT,
-            event_date TEXT,
-            event_time TEXT,
-            location TEXT
-        )
-        """,
-
-        # -------------------------------------------------
-        # GUESTS
-        # -------------------------------------------------
-
-        """
-        CREATE TABLE IF NOT EXISTS guests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT,
-            phone TEXT,
-            email TEXT
-        )
-        """,
-
-        # -------------------------------------------------
-        # RSVPS
-        # -------------------------------------------------
-
-        """
-        CREATE TABLE IF NOT EXISTS rsvps (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            guest_id INTEGER,
-            status TEXT
-        )
-        """,
-
-        # -------------------------------------------------
-        # GALLERY
-        # -------------------------------------------------
-
-        """
-        CREATE TABLE IF NOT EXISTS gallery (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            image_url TEXT,
-            caption TEXT
-        )
-        """,
-    ]
-
-    for sql in statements:
-        await execute(sql)
-
-    print("Database tables checked.")
-
-    # =====================================================
-    # USERS MIGRATION
-    # =====================================================
-
-    await add_column_if_missing(
-        "users",
-        "password_hash",
-        "TEXT",
-    )
-
-    user_columns = rows_as_dicts(
-        await execute("PRAGMA table_info(users)")
-    )
-
-    user_column_names = {
-        column["name"]
-        for column in user_columns
-    }
-
-    # Preserve old password data if the old column exists.
-    if "password" in user_column_names:
-
-        await execute(
-            """
-            UPDATE users
-            SET password_hash = password
-            WHERE password_hash IS NULL
-            """
-        )
-
-    # =====================================================
-    # WEDDINGS MIGRATION
-    # =====================================================
-
-    wedding_migrations = [
-
-        ("groom_name", "TEXT DEFAULT ''"),
-        ("bride_name", "TEXT DEFAULT ''"),
-        ("slug", "TEXT"),
-        ("wedding_date", "TEXT DEFAULT ''"),
-        ("wedding_time", "TEXT DEFAULT ''"),
-        ("venue", "TEXT DEFAULT ''"),
-        ("address", "TEXT DEFAULT ''"),
-        ("design", "TEXT DEFAULT 'floral3d'"),
-        ("status", "TEXT DEFAULT 'draft'"),
-
-        # Use TEXT without CURRENT_TIMESTAMP here.
-        # This is safe for ALTER TABLE on existing databases.
-        ("created_at", "TEXT"),
-    ]
-
-    for column, definition in wedding_migrations:
-
-        await add_column_if_missing(
-            "weddings",
-            column,
-            definition,
-        )
-
-    # Fill missing created_at values.
-    await execute(
-        """
-        UPDATE weddings
-        SET created_at = CURRENT_TIMESTAMP
-        WHERE created_at IS NULL
-           OR created_at = ''
-        """
-    )
-
-    # =====================================================
-    # WEDDING SETTINGS MIGRATION
-    # =====================================================
-
-    settings_migrations = [
-
-        ("wedding_id", "INTEGER"),
-
-        ("wedding_time", "TEXT DEFAULT ''"),
-        ("address", "TEXT DEFAULT ''"),
-        ("map_url", "TEXT DEFAULT ''"),
-        ("phone", "TEXT DEFAULT ''"),
-        ("message", "TEXT DEFAULT ''"),
-
-        # Images
-        ("cover_image", "TEXT DEFAULT ''"),
-        ("background_image", "TEXT DEFAULT ''"),
-
-        # Theme colors
-        ("background_color", "TEXT DEFAULT '#190D18'"),
-        ("text_color", "TEXT DEFAULT '#FFF4EA'"),
-        ("accent_color", "TEXT DEFAULT '#E8B86D'"),
-        ("border_color", "TEXT DEFAULT '#D8A6A1'"),
-        ("card_background_color", "TEXT DEFAULT '#38202F'"),
-
-        # Overlay
-        ("overlay_color", "TEXT DEFAULT '#160B14'"),
-        ("overlay_opacity", "REAL DEFAULT 0.48"),
-
-        # Background
-        ("background_position", "TEXT DEFAULT 'center'"),
-        ("background_size", "TEXT DEFAULT 'cover'"),
-
-        # Music and video
-        ("music_url", "TEXT DEFAULT ''"),
-        ("video_url", "TEXT DEFAULT ''"),
-        ("video_opacity", "REAL DEFAULT 0.2"),
-
-        # Flower animation
-        ("flower_animation", "INTEGER DEFAULT 1"),
-        ("flower_color", "TEXT DEFAULT '#E8A0B0'"),
-        ("flower_density", "INTEGER DEFAULT 7"),
-
-        # Updated time
-        ("updated_at", "TEXT"),
-    ]
-
-    for column, definition in settings_migrations:
-
-        await add_column_if_missing(
-            "wedding_settings",
-            column,
-            definition,
-        )
-
-    # =====================================================
-    # WEDDING EVENTS MIGRATION
-    # =====================================================
-
-    event_migrations = [
-
-        ("wedding_id", "INTEGER"),
-        ("event_time", "TEXT DEFAULT ''"),
-        ("description", "TEXT DEFAULT ''"),
-        ("sort_order", "INTEGER DEFAULT 0"),
-    ]
-
-    for column, definition in event_migrations:
-
-        await add_column_if_missing(
-            "wedding_events",
-            column,
-            definition,
-        )
-
-    # =====================================================
-    # GUESTS MIGRATION
-    # =====================================================
-
-    guest_migrations = [
-
-        ("wedding_id", "INTEGER"),
-        ("group_name", "TEXT DEFAULT ''"),
-        ("invitation_code", "TEXT"),
-    ]
-
-    for column, definition in guest_migrations:
-
-        await add_column_if_missing(
-            "guests",
-            column,
-            definition,
-        )
-
-    # =====================================================
-    # RSVPS MIGRATION
-    # =====================================================
-
-    rsvp_migrations = [
-
-        ("wedding_id", "INTEGER"),
-        ("guest_name", "TEXT DEFAULT ''"),
-        ("phone", "TEXT DEFAULT ''"),
-        ("attendance", "TEXT DEFAULT ''"),
-        ("guests_count", "INTEGER DEFAULT 1"),
-        ("message", "TEXT DEFAULT ''"),
-    ]
-
-    for column, definition in rsvp_migrations:
-
-        await add_column_if_missing(
-            "rsvps",
-            column,
-            definition,
-        )
-
-    # =====================================================
-    # GALLERY MIGRATION
-    # =====================================================
-
-    gallery_migrations = [
-
-        ("wedding_id", "INTEGER"),
-        ("sort_order", "INTEGER DEFAULT 0"),
-    ]
-
-    for column, definition in gallery_migrations:
-
-        await add_column_if_missing(
-            "gallery",
-            column,
-            definition,
-        )
-
-    print("Database migrations applied.")
-
-    # =====================================================
-    # STANDARDIZE DESIGN
-    # =====================================================
-
-    # This system uses KhmerRoyalFloral3D only.
-    await execute(
-        """
-        UPDATE weddings
-        SET design = 'floral3d'
-        WHERE design IS NULL
-           OR design != 'floral3d'
-        """
-    )
-
-    # =====================================================
-    # PRESERVE LEGACY WEDDING DATA
-    # =====================================================
-
-    old_settings = rows_as_dicts(
-        await execute(
-            """
-            SELECT *
-            FROM wedding_settings
-            WHERE id = 1
-              AND wedding_id IS NULL
-            LIMIT 1
-            """
-        )
-    )
-
-    if old_settings:
-
-        old = old_settings[0]
-
-        existing_legacy = rows_as_dicts(
-            await execute(
-                """
-                SELECT id
-                FROM weddings
-                WHERE slug = ?
-                LIMIT 1
-                """,
-                ("legacy-wedding",),
-            )
-        )
-
-        # Create legacy project if missing.
-        if not existing_legacy:
-
-            await execute(
-                """
-                INSERT INTO weddings (
-                    groom_name,
-                    bride_name,
-                    slug,
-                    wedding_date,
-                    wedding_time,
-                    venue,
-                    address,
-                    design,
-                    status
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    old.get("groom_name") or "Groom",
-                    old.get("bride_name") or "Bride",
-                    "legacy-wedding",
-                    old.get("wedding_date") or "",
-                    old.get("wedding_time") or "",
-                    old.get("venue") or "",
-                    old.get("address") or "",
-                    "floral3d",
-                    "published",
-                ),
-            )
-
-        # Retrieve legacy project.
-        legacy = rows_as_dicts(
-            await execute(
-                """
-                SELECT id
-                FROM weddings
-                WHERE slug = ?
-                LIMIT 1
-                """,
-                ("legacy-wedding",),
-            )
-        )
-
-        if legacy:
-
-            legacy_id = legacy[0]["id"]
-
-            # Connect old settings to legacy project.
-            await execute(
-                """
-                UPDATE wedding_settings
-                SET wedding_id = ?
-                WHERE id = 1
-                  AND wedding_id IS NULL
-                """,
-                (legacy_id,),
-            )
-
-            # Connect old related records.
-            for table in (
-                "wedding_events",
-                "guests",
-                "rsvps",
-                "gallery",
-            ):
-
-                await execute(
-                    f"""
-                    UPDATE {table}
-                    SET wedding_id = ?
-                    WHERE wedding_id IS NULL
-                    """,
-                    (legacy_id,),
-                )
-
-    print("Database initialization completed successfully.")
+    print("[DATABASE] Turso database initialized successfully.")

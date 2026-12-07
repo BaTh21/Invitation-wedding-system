@@ -1,12 +1,17 @@
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useId,
+} from "react";
 
 import {
   Box,
   Typography,
   Container,
   Button,
-  Divider,
   Slider,
   IconButton,
   Dialog,
@@ -18,7 +23,6 @@ import {
   LocationOn,
   FavoriteBorder,
   VolumeUp,
-  VolumeOff,
   PlayArrow,
   Pause,
   KeyboardArrowDown,
@@ -26,14 +30,16 @@ import {
   AccessTime,
   Close,
   Menu,
+  Phone,
+  OpenInNew,
 } from "@mui/icons-material";
 
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@mui/material/styles";
 
-// ============================================================
-// KHMER ROYAL FLORAL 3D — DEFAULT DESIGN
-// ============================================================
+// =========================================================
+// DEFAULT DESIGN
+// =========================================================
 
 const DEFAULT_DESIGN = {
   background_color: "#2B101B",
@@ -44,105 +50,243 @@ const DEFAULT_DESIGN = {
   card_color: "#401827",
   card_background_color: "#401827",
   border_color: "#D4AF37",
-
   overlay_color: "#160B14",
   overlay_opacity: 0.48,
-
-  background_position: "center center",
+  background_position: "center",
   background_size: "cover",
-
+  background_image: "",
   video_url: "",
   video_opacity: 0.2,
-
   music_url: "/media/khmer-wedding-music.mp3",
-
   flower_animation: true,
   flower_color: "#E8A0B0",
   flower_density: 7,
-
   font_family: "Battambang",
 };
 
+// =========================================================
+// GLOBAL CSS
+// =========================================================
+
 const themeFonts = `
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&family=Moul&family=Playfair+Display:wght@400;500;600;700&family=Great+Vibes&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;500;600;700&family=Moul&family=Playfair+Display:wght@400;500;600;700&family=Great+Vibes&display=swap');
 
 .khmer-royal-root {
-  font-family: 'Battambang', sans-serif;
-}
-
-.khmer-royal-root .royal-heading {
-  font-family: 'Moul', serif;
-}
-
-.khmer-royal-root .english-heading {
-  font-family: 'Great Vibes', cursive;
-}
-
-.khmer-royal-root .english-serif {
-  font-family: 'Playfair Display', serif;
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+  overflow-y: visible;
+  font-family: 'Battambang', serif;
+  isolation: isolate;
 }
 
 .khmer-royal-root * {
   box-sizing: border-box;
 }
 
-.khmer-royal-root img {
-  max-width: 100%;
+.khmer-royal-root .khmer-heading {
+  font-family: 'Moul', serif;
 }
 
-.khmer-royal-root button {
-  -webkit-tap-highlight-color: transparent;
+.khmer-royal-root .english-heading {
+  font-family: 'Playfair Display', serif;
+}
+
+.khmer-royal-root .script-heading {
+  font-family: 'Great Vibes', cursive;
 }
 
 .khmer-royal-root .gold-text {
   background: linear-gradient(
     120deg,
-    #FFF4C2 0%,
-    #D4AF37 25%,
-    #FFF0A6 48%,
-    #B8860B 70%,
-    #F8E4A0 100%
+    #9D6C16,
+    #F8E7A0,
+    var(--royal-gold, #D4AF37),
+    #FFF1B8,
+    #A8791D
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-.khmer-royal-root .royal-gold-border {
-  border: 1px solid rgba(212,175,55,.72);
+.khmer-royal-root .gold-border {
+  border: 1px solid var(--royal-border, rgba(212,175,55,.75));
   box-shadow:
-    0 0 0 5px rgba(212,175,55,.045),
-    0 15px 45px rgba(0,0,0,.28),
-    inset 0 0 25px rgba(212,175,55,.035);
+    0 0 0 4px rgba(212,175,55,.07),
+    inset 0 0 20px rgba(212,175,55,.06);
 }
 
 .khmer-royal-root .royal-section {
   position: relative;
+  padding: 90px 0;
+  scroll-margin-top: 75px;
+}
+
+.khmer-royal-root .royal-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--royal-border, rgba(212,175,55,.45));
+  background: var(--royal-card, rgba(64,24,39,.82));
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 55px rgba(0,0,0,.28);
+}
+
+.khmer-royal-root .royal-card::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(212,175,55,.18);
+  pointer-events: none;
+}
+
+.khmer-royal-root .royal-button {
+  color: var(--royal-background, #2B101B);
+  background: linear-gradient(
+    135deg,
+    #F8E7A0,
+    var(--royal-gold,#D4AF37),
+    #A8791D
+  );
+  font-family: 'Battambang', serif;
+  font-weight: 700;
+  border-radius: 30px;
+  padding: 10px 25px;
+  transition: .3s ease;
+}
+
+.khmer-royal-root .royal-button:hover {
+  background: linear-gradient(135deg,#FFF1B8,#E8C77A,#C59A2E);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(212,175,55,.25);
+}
+
+.khmer-royal-root .royal-outline-button {
+  border: 1px solid var(--royal-gold,#D4AF37);
+  color: var(--royal-text,#F8EED8);
+  border-radius: 30px;
+  padding: 9px 22px;
+}
+
+.khmer-royal-root .royal-outline-button:hover {
+  background: rgba(212,175,55,.12);
+}
+
+.khmer-royal-root .section-ornament {
+  width: 180px;
+  max-width: 55%;
+  height: 1px;
+  margin: 20px auto;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #D4AF37,
+    #F8E7A0,
+    #D4AF37,
+    transparent
+  );
+}
+
+.khmer-royal-root .royal-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.khmer-royal-root .royal-nav {
+  background: rgba(30,8,18,.9);
+  border-bottom: 1px solid rgba(212,175,55,.35);
+  backdrop-filter: blur(14px);
+}
+
+.khmer-royal-root .flower-particle {
+  position: absolute;
+  top: -50px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+
+.khmer-royal-root .royal-gallery-image {
+  transition: transform .5s ease, filter .5s ease;
+}
+
+.khmer-royal-root .royal-gallery-image:hover {
+  transform: scale(1.07);
+  filter: brightness(1.12);
+}
+
+.khmer-royal-root .royal-cover {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
 }
 
-.khmer-royal-root .royal-section::before {
-  content: "";
-  position: absolute;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  top: -160px;
-  right: -120px;
-  border: 1px solid rgba(212,175,55,.08);
-  pointer-events: none;
+.khmer-royal-root .royal-cover-frame {
+  position: relative;
+  width: min(88%,700px);
+  padding: 55px 30px;
+  border: 1px solid rgba(212,175,55,.85);
+  outline: 1px solid rgba(212,175,55,.25);
+  outline-offset: 8px;
+  text-align: center;
+  background: rgba(30,8,18,.55);
+  backdrop-filter: blur(8px);
 }
 
-.khmer-royal-root .royal-section::after {
-  content: "";
+.khmer-royal-root .royal-cover-frame::before,
+.khmer-royal-root .royal-cover-frame::after {
+  content: "❧";
   position: absolute;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  bottom: -150px;
-  left: -100px;
-  border: 1px solid rgba(212,175,55,.07);
-  pointer-events: none;
+  color: var(--royal-gold,#D4AF37);
+  font-size: 35px;
+}
+
+.khmer-royal-root .royal-cover-frame::before {
+  top: 5px;
+  left: 15px;
+}
+
+.khmer-royal-root .royal-cover-frame::after {
+  bottom: 5px;
+  right: 15px;
+  transform: rotate(180deg);
+}
+
+.khmer-royal-root .royal-photo-frame {
+  position: relative;
+  padding: 9px;
+  border: 1px solid var(--royal-gold,#D4AF37);
+  background: linear-gradient(135deg,#F8E7A0,#A8791D,#D4AF37);
+  box-shadow: 0 15px 35px rgba(0,0,0,.35);
+}
+
+.khmer-royal-root .royal-photo-frame img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+
+.khmer-royal-root .royal-audio-panel {
+  background: rgba(30,8,18,.92);
+  border: 1px solid rgba(212,175,55,.5);
+  backdrop-filter: blur(12px);
+}
+
+@media (max-width:600px) {
+  .khmer-royal-root .royal-section {
+    padding: 60px 0;
+  }
+
+  .khmer-royal-root .royal-cover-frame {
+    width: 84%;
+    padding: 40px 18px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -150,37 +294,35 @@ const themeFonts = `
   .khmer-royal-root *::before,
   .khmer-royal-root *::after {
     animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
 }
 `;
 
-// ============================================================
+// =========================================================
 // HELPERS
-// ============================================================
+// =========================================================
 
-const getValue = (value, fallback = "") => {
-  if (value === null || value === undefined || value === "") {
-    return fallback;
+const getValue = (...values) => {
+  for (const value of values) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      value !== ""
+    ) {
+      return value;
+    }
   }
 
-  return value;
+  return "";
 };
 
-const normalizeOpacity = (value, fallback = 0.2) => {
-  if (value === undefined || value === null || value === "") {
-    return fallback;
-  }
-
-  let number = Number(value);
+const normalizeOpacity = (value, fallback = 0.5) => {
+  const number = Number(value);
 
   if (!Number.isFinite(number)) {
     return fallback;
-  }
-
-  if (number > 1 && number <= 100) {
-    number = number / 100;
   }
 
   return Math.min(1, Math.max(0, number));
@@ -193,11 +335,15 @@ const normalizeDensity = (value, fallback = 7) => {
     return fallback;
   }
 
-  return Math.min(30, Math.max(0, Math.round(number)));
+  return Math.min(25, Math.max(0, Math.round(number)));
 };
 
 const normalizeBoolean = (value, fallback = true) => {
-  if (value === undefined || value === null || value === "") {
+  if (
+    value === undefined ||
+    value === null ||
+    value === ""
+  ) {
     return fallback;
   }
 
@@ -205,231 +351,329 @@ const normalizeBoolean = (value, fallback = true) => {
     return value;
   }
 
-  if (typeof value === "number") {
-    return value !== 0;
+  return [
+    "true",
+    "1",
+    "yes",
+    "on",
+  ].includes(String(value).toLowerCase());
+};
+
+const isValidUrl = (value) => {
+  if (!value || typeof value !== "string") {
+    return false;
   }
 
-  if (typeof value === "string") {
-    const normalized = value.toLowerCase().trim();
+  const trimmed = value.trim();
 
-    if (["true", "1", "yes", "on"].includes(normalized)) {
-      return true;
-    }
-
-    if (["false", "0", "no", "off"].includes(normalized)) {
-      return false;
-    }
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//")
+  ) {
+    return true;
   }
 
-  return fallback;
+  try {
+    const url = new URL(trimmed);
+
+    return [
+      "http:",
+      "https:",
+    ].includes(url.protocol);
+  } catch {
+    return false;
+  }
+};
+
+const getImageUrl = (value) => {
+  if (!value) {
+    return "";
+  }
+
+  const url = typeof value === "string"
+    ? value
+    : (
+      value?.image_url ||
+      value?.url ||
+      value?.src ||
+      value?.secure_url ||
+      value?.cover_image ||
+      ""
+    );
+
+  if (typeof url !== "string") {
+    return "";
+  }
+
+  const trimmed = url.trim();
+
+  return isValidUrl(trimmed) ? trimmed : "";
 };
 
 const formatDate = (value) => {
-  if (!value) return "";
-
-  const raw = String(value).trim();
-
-  // Parse YYYY-MM-DD as a local date to avoid timezone shifts.
-  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-
-  let date;
-
-  if (dateOnly) {
-    date = new Date(
-      Number(dateOnly[1]),
-      Number(dateOnly[2]) - 1,
-      Number(dateOnly[3])
-    );
-  } else {
-    date = new Date(raw);
+  if (!value) {
+    return "";
   }
+
+  const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return raw;
+    return String(value);
   }
 
-  return date.toLocaleDateString("en-GB", {
-    day: "2-digit",
+  return new Intl.DateTimeFormat("km-KH", {
+    day: "numeric",
     month: "long",
     year: "numeric",
+  }).format(date);
+};
+
+const formatEventDate = formatDate;
+
+// =========================================================
+// IMAGE NORMALIZATION
+// =========================================================
+
+const normalizeImages = (...sources) => {
+  const result = [];
+  const seen = new Set();
+
+  sources.forEach((source) => {
+    if (!Array.isArray(source)) {
+      return;
+    }
+
+    source.forEach((item, index) => {
+      const imageUrl = getImageUrl(item);
+
+      if (!imageUrl || seen.has(imageUrl)) {
+        return;
+      }
+
+      seen.add(imageUrl);
+
+      const objectItem =
+        typeof item === "object" && item !== null
+          ? item
+          : {};
+
+      result.push({
+        ...objectItem,
+        id:
+          objectItem.id ||
+          objectItem.public_id ||
+          objectItem.publicId ||
+          imageUrl ||
+          index,
+        image_url: imageUrl,
+        caption:
+          objectItem.caption ||
+          objectItem.name ||
+          "",
+        sort_order: Number(
+          objectItem.sort_order ?? result.length
+        ),
+      });
+    });
   });
-};
 
-const formatEventDate = (value) => {
-  if (!value) return "";
-
-  return formatDate(value);
-};
-
-const getImageUrl = (item) => {
-  if (typeof item === "string") return item;
-
-  return (
-    item?.image_url ||
-    item?.url ||
-    item?.image ||
-    ""
+  return result.sort(
+    (a, b) => a.sort_order - b.sort_order
   );
 };
 
-// ============================================================
-// KHMER FLORAL ORNAMENT
-// ============================================================
+// =========================================================
+// DECORATIVE COMPONENTS
+// =========================================================
 
 function FloralOrnament({
-  size = 100,
-  opacity = 0.8,
   color = "#D4AF37",
+  size = 100,
 }) {
+  const id = useId().replace(/:/g, "");
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 200 200"
+      viewBox="0 0 160 160"
       fill="none"
-      style={{
-        opacity,
-        display: "block",
-        flexShrink: 0,
-      }}
+      aria-hidden="true"
     >
       <defs>
-        <linearGradient id="khmerGoldGradient" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FFF1B0" />
-          <stop offset="45%" stopColor={color} />
-          <stop offset="100%" stopColor="#9C741C" />
+        <linearGradient
+          id={`floral-${id}`}
+          x1="0"
+          y1="0"
+          x2="1"
+          y2="1"
+        >
+          <stop offset="0%" stopColor="#FFF1B8" />
+          <stop offset="50%" stopColor={color} />
+          <stop offset="100%" stopColor="#9D6C16" />
         </linearGradient>
       </defs>
 
       <g
-        stroke="url(#khmerGoldGradient)"
-        strokeWidth="2.2"
+        stroke={`url(#floral-${id})`}
+        strokeWidth="1.7"
         strokeLinecap="round"
-        strokeLinejoin="round"
       >
-        <path d="M100 100 C65 65 65 25 100 8 C135 25 135 65 100 100Z" />
-        <path d="M100 100 C135 65 175 65 192 100 C175 135 135 135 100 100Z" />
-        <path d="M100 100 C135 135 135 175 100 192 C65 175 65 135 100 100Z" />
-        <path d="M100 100 C65 135 25 135 8 100 C25 65 65 65 100 100Z" />
-
-        <path d="M100 100 Q75 55 100 25 Q125 55 100 100Z" />
-        <path d="M100 100 Q145 75 175 100 Q145 125 100 100Z" />
-        <path d="M100 100 Q125 145 100 175 Q75 145 100 100Z" />
-        <path d="M100 100 Q55 125 25 100 Q55 75 100 100Z" />
-
-        <path d="M100 100 C80 75 80 50 100 35 C120 50 120 75 100 100Z" />
-        <path d="M100 100 C125 80 150 80 165 100 C150 120 125 120 100 100Z" />
-        <path d="M100 100 C120 125 120 150 100 165 C80 150 80 125 100 100Z" />
-        <path d="M100 100 C75 120 50 120 35 100 C50 80 75 80 100 100Z" />
-
-        <circle cx="100" cy="100" r="22" />
-        <circle cx="100" cy="100" r="10" />
-        <circle cx="100" cy="100" r="3" fill={color} />
+        <path d="M80 145 C40 120 35 85 80 15 C125 85 120 120 80 145Z" />
+        <path d="M80 140 C65 100 65 60 80 20" />
+        <path d="M80 140 C95 100 95 60 80 20" />
+        <path d="M80 115 C45 110 25 90 30 65 C55 70 72 88 80 115Z" />
+        <path d="M80 115 C115 110 135 90 130 65 C105 70 88 88 80 115Z" />
+        <path d="M80 90 C52 75 50 48 80 25 C110 48 108 75 80 90Z" />
+        <path d="M80 65 C65 55 66 38 80 27 C94 38 95 55 80 65Z" />
+        <path d="M80 145 C55 150 42 140 35 125" />
+        <path d="M80 145 C105 150 118 140 125 125" />
       </g>
+
+      <circle
+        cx="80"
+        cy="80"
+        r="4"
+        fill={color}
+      />
     </svg>
   );
 }
 
-// ============================================================
-// KHMER LOTUS ORNAMENT
-// ============================================================
-
 function KhmerLotus({
-  size = 100,
   color = "#D4AF37",
-  opacity = 1,
+  size = 70,
 }) {
+  const id = useId().replace(/:/g, "");
+
   return (
     <svg
       width={size}
-      height={size * 0.68}
-      viewBox="0 0 220 150"
+      height={size}
+      viewBox="0 0 120 100"
       fill="none"
-      style={{ opacity, display: "block" }}
+      aria-hidden="true"
     >
+      <defs>
+        <linearGradient
+          id={`lotus-${id}`}
+          x1="0"
+          y1="0"
+          x2="1"
+          y2="1"
+        >
+          <stop offset="0%" stopColor="#FFF1B8" />
+          <stop offset="100%" stopColor={color} />
+        </linearGradient>
+      </defs>
+
       <g
-        stroke={color}
+        stroke={`url(#lotus-${id})`}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M110 130 C75 105 50 75 55 35 C80 48 100 78 110 130Z" />
-        <path d="M110 130 C145 105 170 75 165 35 C140 48 120 78 110 130Z" />
-        <path d="M110 130 C88 90 90 42 110 10 C130 42 132 90 110 130Z" />
-        <path d="M110 130 C55 115 25 95 10 70 C50 72 83 91 110 130Z" />
-        <path d="M110 130 C165 115 195 95 210 70 C170 72 137 91 110 130Z" />
-        <path d="M25 135 Q110 115 195 135" />
-        <path d="M50 143 Q110 130 170 143" />
-        <circle cx="110" cy="105" r="5" fill={color} />
+        <path d="M60 85 C40 65 42 40 60 10 C78 40 80 65 60 85Z" />
+        <path d="M60 85 C15 85 10 55 25 40 C42 50 55 65 60 85Z" />
+        <path d="M60 85 C105 85 110 55 95 40 C78 50 65 65 60 85Z" />
+        <path d="M60 85 C35 100 18 88 10 75" />
+        <path d="M60 85 C85 100 102 88 110 75" />
+        <path d="M20 90 H100" />
       </g>
     </svg>
   );
 }
 
-// ============================================================
-// KHMER ROYAL FRAME
-// ============================================================
-
-function FloralFrame({
-  secondaryColor = "#D4AF37",
-  inset = { xs: 8, md: 18 },
-  ornamentSize = 58,
-}) {
-  const corners = [
-    { top: -12, left: -12, rotate: 0 },
-    { top: -12, right: -12, rotate: 90 },
-    { bottom: -12, left: -12, rotate: -90 },
-    { bottom: -12, right: -12, rotate: 180 },
-  ];
-
+function GoldDivider() {
   return (
     <Box
       sx={{
-        position: "absolute",
-        inset,
-        pointerEvents: "none",
-        border: `1px solid ${secondaryColor}`,
-        zIndex: 4,
-        opacity: 0.88,
-
-        "&::before": {
-          content: '""',
-          position: "absolute",
-          inset: 6,
-          border: "1px solid rgba(212,175,55,.32)",
-        },
-
-        "&::after": {
-          content: '""',
-          position: "absolute",
-          inset: 13,
-          border: "1px solid rgba(212,175,55,.12)",
-        },
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 1.5,
+        my: 3,
       }}
     >
-      {corners.map((position, index) => (
-        <Box
-          key={index}
-          sx={{
-            position: "absolute",
-            ...position,
-            transform: `rotate(${position.rotate}deg)`,
-            filter: "drop-shadow(0 3px 8px rgba(0,0,0,.6))",
-          }}
-        >
-          <FloralOrnament
-            size={ornamentSize}
-            color={secondaryColor}
-          />
-        </Box>
-      ))}
+      <Box
+        sx={{
+          width: 65,
+          height: "1px",
+          background:
+            "linear-gradient(90deg,transparent,#D4AF37)",
+        }}
+      />
+
+      <KhmerLotus size={38} />
+
+      <Box
+        sx={{
+          width: 65,
+          height: "1px",
+          background:
+            "linear-gradient(90deg,#D4AF37,transparent)",
+        }}
+      />
     </Box>
   );
 }
 
-// ============================================================
-// FLOATING FLOWERS
-// ============================================================
+function FloralFrame({
+  children,
+  sx = {},
+}) {
+  return (
+    <Box
+      sx={{
+        position: "relative",
+        p: { xs: 2, md: 3 },
+        border: "1px solid rgba(212,175,55,.65)",
+        outline: "1px solid rgba(212,175,55,.2)",
+        outlineOffset: "-7px",
+        ...sx,
+      }}
+    >
+      <Box sx={{ position: "absolute", top: 0, left: 0 }}>
+        <FloralOrnament size={48} />
+      </Box>
+
+      <Box
+        sx={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          transform: "scaleX(-1)",
+        }}
+      >
+        <FloralOrnament size={48} />
+      </Box>
+
+      {children}
+
+      <Box
+        sx={{
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          transform: "scaleY(-1)",
+        }}
+      >
+        <FloralOrnament size={48} />
+      </Box>
+
+      <Box
+        sx={{
+          position: "absolute",
+          bottom: 0,
+          right: 0,
+          transform: "scale(-1)",
+        }}
+      >
+        <FloralOrnament size={48} />
+      </Box>
+    </Box>
+  );
+}
 
 function FloatingFlowers({
   enabled = true,
@@ -437,11 +681,23 @@ function FloatingFlowers({
   color = "#E8A0B0",
 }) {
   const flowers = useMemo(
-    () => Array.from({ length: density }),
+    () =>
+      Array.from(
+        { length: density },
+        (_, index) => ({
+          id: index,
+          left: `${(index * 17 + 7) % 100}%`,
+          duration: 9 + (index % 5) * 2,
+          delay: index * 0.8,
+          size: 12 + (index % 4) * 5,
+        })
+      ),
     [density]
   );
 
-  if (!enabled || density <= 0) return null;
+  if (!enabled || density <= 0) {
+    return null;
+  }
 
   return (
     <Box
@@ -453,184 +709,88 @@ function FloatingFlowers({
         zIndex: 2,
       }}
     >
-      {flowers.map((_, index) => {
-        const left = (index * 17 + 7) % 100;
-
-        return (
-          <motion.div
-            key={index}
-            initial={{
-              y: "110vh",
-              x: 0,
-              rotate: 0,
-              opacity: 0,
-            }}
-            animate={{
-              y: "-15vh",
-              x: [0, 20, -15, 0],
-              rotate: 360,
-              opacity: [0, 0.65, 0.65, 0],
-            }}
-            transition={{
-              duration: 14 + (index % 5) * 3,
-              repeat: Infinity,
-              delay: index * 1.15,
-              ease: "linear",
-            }}
-            style={{
-              position: "absolute",
-              left: `${left}%`,
-              fontSize: 18 + (index % 4) * 7,
-              color,
-              textShadow: "0 0 12px rgba(212,175,55,.45)",
-            }}
-          >
-            {index % 3 === 0 ? "✿" : index % 3 === 1 ? "❀" : "✧"}
-          </motion.div>
-        );
-      })}
+      {flowers.map((flower) => (
+        <motion.div
+          key={flower.id}
+          className="flower-particle"
+          style={{
+            left: flower.left,
+            color,
+            fontSize: flower.size,
+          }}
+          initial={{
+            y: -40,
+            opacity: 0,
+            rotate: 0,
+          }}
+          animate={{
+            y: "110vh",
+            opacity: [0, 0.8, 0.8, 0],
+            rotate: 360,
+            x: [0, 20, -15, 10],
+          }}
+          transition={{
+            duration: flower.duration,
+            delay: flower.delay,
+            repeat: Infinity,
+            ease: "linear",
+          }}
+        >
+          ❀
+        </motion.div>
+      ))}
     </Box>
   );
 }
-
-// ============================================================
-// GOLD DIVIDER
-// ============================================================
-
-function GoldDivider({ color = "#D4AF37" }) {
-  return (
-    <Box
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 1.5,
-        width: "100%",
-        maxWidth: 300,
-        mx: "auto",
-        my: 3,
-      }}
-    >
-      <Box
-        sx={{
-          height: "1px",
-          flex: 1,
-          background: `linear-gradient(90deg, transparent, ${color})`,
-        }}
-      />
-
-      <Box
-        sx={{
-          width: 9,
-          height: 9,
-          border: `1px solid ${color}`,
-          transform: "rotate(45deg)",
-        }}
-      />
-
-      <Box
-        sx={{
-          height: "1px",
-          flex: 1,
-          background: `linear-gradient(90deg, ${color}, transparent)`,
-        }}
-      />
-    </Box>
-  );
-}
-
-// ============================================================
-// SECTION TITLE
-// ============================================================
 
 function SectionTitle({
   khmer,
   english,
-  secondaryColor = "#D4AF37",
-  accentColor = "#E8C77A",
+  color = "#D4AF37",
 }) {
   return (
-    <Box
-      sx={{
-        textAlign: "center",
-        mb: { xs: 5, md: 7 },
-        position: "relative",
-        zIndex: 2,
-      }}
-    >
-      <Typography
-        className="english-heading"
-        sx={{
-          fontSize: { xs: 39, md: 55 },
-          mb: 0.5,
-          color: accentColor,
-          lineHeight: 1.2,
-        }}
-      >
-        {english}
-      </Typography>
+    <Box sx={{ textAlign: "center", mb: 5 }}>
+      {english && (
+        <Typography
+          className="script-heading"
+          sx={{
+            color,
+            fontSize: { xs: 34, md: 46 },
+            lineHeight: 1.2,
+          }}
+        >
+          {english}
+        </Typography>
+      )}
 
-      <Typography
-        className="royal-heading"
-        sx={{
-          fontSize: { xs: 17, md: 23 },
-          color: secondaryColor,
-          lineHeight: 1.9,
-        }}
-      >
-        {khmer}
-      </Typography>
+      {khmer && (
+        <Typography
+          className="khmer-heading"
+          sx={{
+            color: "#F8EED8",
+            fontSize: { xs: 20, md: 25 },
+            mt: 1,
+          }}
+        >
+          {khmer}
+        </Typography>
+      )}
 
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "center",
-          mt: 2,
-        }}
-      >
-        <FloralOrnament
-          size={43}
-          color={secondaryColor}
-        />
-      </Box>
+      <GoldDivider />
     </Box>
   );
 }
 
-// ============================================================
-// DECORATIVE CARD
-// ============================================================
-
 function RoyalCard({
   children,
-  design,
   sx = {},
 }) {
   return (
     <Box
+      className="royal-card"
       sx={{
-        position: "relative",
-        p: { xs: 3, md: 5 },
-        background: `
-          linear-gradient(
-            145deg,
-            rgba(255,255,255,.055),
-            rgba(255,255,255,.015)
-          ),
-          ${design.card_color}
-        `,
-        border: `1px solid ${design.secondary_color}`,
-        boxShadow: `
-          0 20px 55px rgba(0,0,0,.28),
-          inset 0 0 35px rgba(212,175,55,.035)
-        `,
-        "&::before": {
-          content: '""',
-          position: "absolute",
-          inset: 7,
-          border: "1px solid rgba(212,175,55,.2)",
-          pointerEvents: "none",
-        },
+        borderRadius: 2,
+        p: { xs: 2.5, md: 3.5 },
         ...sx,
       }}
     >
@@ -639,197 +799,436 @@ function RoyalCard({
   );
 }
 
-// ============================================================
+// =========================================================
 // MAIN TEMPLATE
-// ============================================================
+// =========================================================
 
 export default function KhmerRoyalFloral3D({
   settings = {},
   events = [],
   gallery = [],
+  images = [],
+  publicImages = [],
   designSettings = {},
   wedding = {},
 }) {
-  const audioRef = useRef(null);
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("sm")
+  );
+
+  const audioRef = useRef(null);
+  const videoRef = useRef(null);
 
   const [musicPlaying, setMusicPlaying] = useState(false);
-  const [musicVolume, setMusicVolume] = useState(45);
+  const [musicVolume, setMusicVolume] = useState(0.45);
   const [showInvitation, setShowInvitation] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [audioError, setAudioError] = useState(false);
+  const [countdownNow, setCountdownNow] = useState(new Date());
 
-  // ----------------------------------------------------------
+  // =======================================================
   // WEDDING DATA
-  // ----------------------------------------------------------
+  // =======================================================
 
-  const weddingData = {
-    ...wedding,
-    ...settings,
-  };
+  const weddingData = useMemo(
+    () => ({
+      ...settings,
+      ...wedding,
+    }),
+    [settings, wedding]
+  );
 
-  // ----------------------------------------------------------
+  // =======================================================
   // DESIGN SETTINGS
-  // ----------------------------------------------------------
+  // =======================================================
 
-  const design = {
-    ...DEFAULT_DESIGN,
-    ...(settings || {}),
-    ...(designSettings || {}),
-  };
+  const design = useMemo(
+    () => ({
+      ...DEFAULT_DESIGN,
+      ...(settings?.design_settings || {}),
+      ...(settings?.design || {}),
+      ...(designSettings || {}),
+    }),
+    [settings, designSettings]
+  );
 
-  // Support old and new card color field names.
-  design.card_color =
+  const backgroundColor =
+    design.background_color ||
+    DEFAULT_DESIGN.background_color;
+
+  const primaryColor =
+    design.primary_color ||
+    DEFAULT_DESIGN.primary_color;
+
+  const secondaryColor =
+    design.secondary_color ||
+    DEFAULT_DESIGN.secondary_color;
+
+  const textColor =
+    design.text_color ||
+    DEFAULT_DESIGN.text_color;
+
+  const accentColor =
+    design.accent_color ||
+    DEFAULT_DESIGN.accent_color;
+
+  const cardColor =
     design.card_background_color ||
     design.card_color ||
     DEFAULT_DESIGN.card_color;
 
-  design.overlay_opacity = normalizeOpacity(
+  const borderColor =
+    design.border_color ||
+    secondaryColor;
+
+  const overlayOpacity = normalizeOpacity(
     design.overlay_opacity,
-    DEFAULT_DESIGN.overlay_opacity
+    0.48
   );
 
-  design.video_opacity = normalizeOpacity(
+  const videoOpacity = normalizeOpacity(
     design.video_opacity,
-    DEFAULT_DESIGN.video_opacity
+    0.2
   );
 
-  design.flower_animation = normalizeBoolean(
-    design.flower_animation,
-    DEFAULT_DESIGN.flower_animation
-  );
-
-  design.flower_density = normalizeDensity(
+  const flowerDensity = normalizeDensity(
     design.flower_density,
-    DEFAULT_DESIGN.flower_density
+    7
   );
 
-  // ----------------------------------------------------------
+  const flowerAnimation = normalizeBoolean(
+    design.flower_animation,
+    true
+  );
+
+  const backgroundImage = getImageUrl(
+    getValue(
+      design.background_image,
+      weddingData.background_image
+    )
+  );
+
+  const videoUrl = isValidUrl(design.video_url)
+    ? design.video_url
+    : "";
+
+  const musicUrl = isValidUrl(design.music_url)
+    ? design.music_url
+    : "";
+
+  // =======================================================
   // WEDDING INFORMATION
-  // ----------------------------------------------------------
+  // =======================================================
 
   const groomName = getValue(
     weddingData.groom_name,
-    "កូនប្រុស"
+    weddingData.groom,
+    "កូនកំលោះ"
   );
 
   const brideName = getValue(
     weddingData.bride_name,
-    "កូនស្រី"
+    weddingData.bride,
+    "កូនក្រមុំ"
   );
 
   const weddingDate = getValue(
-    weddingData.wedding_date,
-    ""
+    weddingData.wedding_date
   );
 
   const weddingTime = getValue(
-    weddingData.wedding_time,
-    ""
+    weddingData.wedding_time
   );
 
   const venue = getValue(
-    weddingData.venue,
-    ""
+    weddingData.venue
   );
 
   const address = getValue(
-    weddingData.address,
-    ""
+    weddingData.address
   );
 
   const mapUrl = getValue(
-    weddingData.map_url,
-    ""
+    weddingData.map_url
   );
 
   const phone = getValue(
-    weddingData.phone,
-    ""
+    weddingData.phone
   );
 
   const message = getValue(
     weddingData.message,
-    "សូមគោរពអញ្ជើញ លោកអ្នកចូលរួមជាអធិបតីក្នុងពិធីមង្គលការរបស់យើងខ្ញុំ។"
+    "យើងខ្ញុំសូមគោរពអញ្ជើញលោកអ្នកចូលរួមជាអធិបតីក្នុងពិធីមង្គលការរបស់យើងខ្ញុំ។"
   );
 
-  const coverImage = getValue(
-    weddingData.cover_image,
-    "/images/khmer-wedding-cover.jpg"
+  const coverImage = getImageUrl(
+    getValue(
+      weddingData.cover_image,
+      design.cover_image
+    )
   );
 
-  const backgroundImage = getValue(
-    design.background_image,
-    coverImage
+  const groomImage = getImageUrl(
+    getValue(
+      weddingData.groom_image,
+      weddingData.groom_photo
+    )
   );
 
-  const musicUrl = getValue(
-    design.music_url,
-    DEFAULT_DESIGN.music_url
+  const brideImage = getImageUrl(
+    getValue(
+      weddingData.bride_image,
+      weddingData.bride_photo
+    )
   );
 
-  const videoUrl = getValue(
-    design.video_url,
-    ""
+  // =======================================================
+  // PARENTS
+  // =======================================================
+
+  const groomFatherName = getValue(
+    weddingData.groom_father_name,
+    weddingData.groom_father,
+    weddingData.groom_father_full_name,
+    weddingData.father_groom_name,
+    weddingData.groom_fathername,
+    weddingData.groom_parents?.father_name
   );
 
-  const eventList = Array.isArray(events)
-    ? [...events].sort(
-        (a, b) =>
-          Number(a.sort_order || 0) -
-          Number(b.sort_order || 0)
-      )
-    : [];
+  const groomMotherName = getValue(
+    weddingData.groom_mother_name,
+    weddingData.groom_mother,
+    weddingData.groom_mother_full_name,
+    weddingData.mother_groom_name,
+    weddingData.groom_mothername,
+    weddingData.groom_parents?.mother_name
+  );
 
-  const galleryList = Array.isArray(gallery)
-    ? gallery
-        .map((item, index) => ({
-          ...item,
-          id: item.id || index + 1,
-          image_url: getImageUrl(item),
-        }))
-        .filter((item) => item.image_url)
-        .sort(
-          (a, b) =>
-            Number(a.sort_order || 0) -
-            Number(b.sort_order || 0)
+  const brideFatherName = getValue(
+    weddingData.bride_father_name,
+    weddingData.bride_father,
+    weddingData.bride_father_full_name,
+    weddingData.father_bride_name,
+    weddingData.bride_fathername,
+    weddingData.bride_parents?.father_name
+  );
+
+  const brideMotherName = getValue(
+    weddingData.bride_mother_name,
+    weddingData.bride_mother,
+    weddingData.bride_mother_full_name,
+    weddingData.mother_bride_name,
+    weddingData.bride_mothername,
+    weddingData.bride_parents?.mother_name
+  );
+
+  const hasGroomParents = Boolean(
+    groomFatherName || groomMotherName
+  );
+
+  const hasBrideParents = Boolean(
+    brideFatherName || brideMotherName
+  );
+
+  const hasParents =
+    hasGroomParents || hasBrideParents;
+
+  // =======================================================
+  // COUNTDOWN
+  // =======================================================
+
+  const weddingTargetDate = useMemo(() => {
+    if (!weddingDate) {
+      return null;
+    }
+
+    try {
+      const dateString = String(weddingDate).trim();
+
+      const match = dateString.match(
+        /^(\d{4})-(\d{1,2})-(\d{1,2})$/
+      );
+
+      if (match) {
+        const [, year, month, day] = match;
+
+        const timeMatch = String(
+          weddingTime || "00:00"
         )
-    : [];
+          .trim()
+          .match(
+            /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/
+          );
 
-  // ----------------------------------------------------------
+        const target = new Date(
+          Number(year),
+          Number(month) - 1,
+          Number(day),
+          timeMatch ? Number(timeMatch[1]) : 0,
+          timeMatch ? Number(timeMatch[2]) : 0,
+          timeMatch ? Number(timeMatch[3] || 0) : 0
+        );
+
+        return Number.isNaN(target.getTime())
+          ? null
+          : target;
+      }
+
+      const parsed = new Date(dateString);
+
+      return Number.isNaN(parsed.getTime())
+        ? null
+        : parsed;
+    } catch {
+      return null;
+    }
+  }, [weddingDate, weddingTime]);
+
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setCountdownNow(new Date()),
+      1000
+    );
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const countdown = useMemo(() => {
+    if (!weddingTargetDate) {
+      return null;
+    }
+
+    const difference =
+      weddingTargetDate.getTime() -
+      countdownNow.getTime();
+
+    if (difference <= 0) {
+      return {
+        expired: true,
+        days: 0,
+        hours: 0,
+        minutes: 0,
+        seconds: 0,
+      };
+    }
+
+    const totalSeconds = Math.floor(
+      difference / 1000
+    );
+
+    return {
+      expired: false,
+      days: Math.floor(totalSeconds / 86400),
+      hours: Math.floor(
+        (totalSeconds % 86400) / 3600
+      ),
+      minutes: Math.floor(
+        (totalSeconds % 3600) / 60
+      ),
+      seconds: totalSeconds % 60,
+    };
+  }, [weddingTargetDate, countdownNow]);
+
+  // =======================================================
+  // NORMALIZE EVENTS
+  // =======================================================
+
+  const normalizedEvents = useMemo(() => {
+    if (!Array.isArray(events)) {
+      return [];
+    }
+
+    return [...events].sort(
+      (a, b) =>
+        Number(a?.sort_order ?? 0) -
+        Number(b?.sort_order ?? 0)
+    );
+  }, [events]);
+
+  // =======================================================
+  // NORMALIZE ALL IMAGE SOURCES
+  // =======================================================
+
+  const normalizedGallery = useMemo(() => {
+    const projectImages =
+      weddingData?.images || [];
+
+    const weddingGallery =
+      weddingData?.gallery || [];
+
+    const publicImageList =
+      weddingData?.public_images ||
+      weddingData?.publicImages ||
+      [];
+
+    return normalizeImages(
+      gallery,
+      images,
+      publicImages,
+      projectImages,
+      weddingGallery,
+      publicImageList
+    );
+  }, [
+    gallery,
+    images,
+    publicImages,
+    weddingData,
+  ]);
+
+  // =======================================================
   // AUDIO
-  // ----------------------------------------------------------
+  // =======================================================
 
   useEffect(() => {
     if (audioRef.current) {
-      audioRef.current.volume = musicVolume / 100;
+      audioRef.current.volume = musicVolume;
     }
   }, [musicVolume]);
 
   useEffect(() => {
     const audio = audioRef.current;
 
-    return () => {
-      if (audio) {
-        audio.pause();
-      }
-    };
-  }, []);
+    if (!audio) {
+      return;
+    }
+
+    if (musicUrl) {
+      audio.src = musicUrl;
+      audio.load();
+    } else {
+      audio.pause();
+      audio.removeAttribute("src");
+      setMusicPlaying(false);
+    }
+  }, [musicUrl]);
 
   const toggleMusic = async () => {
-    if (!audioRef.current) return;
+    const audio = audioRef.current;
+
+    if (!audio || !musicUrl) {
+      return;
+    }
 
     try {
       if (musicPlaying) {
-        audioRef.current.pause();
+        audio.pause();
         setMusicPlaying(false);
       } else {
-        await audioRef.current.play();
+        await audio.play();
         setMusicPlaying(true);
+        setAudioError(false);
       }
     } catch (error) {
-      console.error("Audio playback error:", error);
+      console.error(
+        "Audio playback error:",
+        error
+      );
+
+      setAudioError(true);
       setMusicPlaying(false);
     }
   };
@@ -837,21 +1236,41 @@ export default function KhmerRoyalFloral3D({
   const openInvitation = async () => {
     setShowInvitation(true);
 
-    if (audioRef.current && !musicPlaying) {
-      try {
-        await audioRef.current.play();
-        setMusicPlaying(true);
-      } catch (error) {
-        console.log(
-          "Music playback requires user interaction."
-        );
-      }
+    if (!musicUrl || !audioRef.current) {
+      return;
+    }
+
+    try {
+      await audioRef.current.play();
+      setMusicPlaying(true);
+      setAudioError(false);
+    } catch (error) {
+      console.warn(
+        "Browser requires manual audio playback:",
+        error
+      );
     }
   };
 
-  // ----------------------------------------------------------
+  const handleAudioEnded = () => {
+    setMusicPlaying(false);
+  };
+
+  // =======================================================
+  // VIDEO
+  // =======================================================
+
+  useEffect(() => {
+    const video = videoRef.current;
+
+    if (video) {
+      video.play().catch(() => {});
+    }
+  }, [videoUrl]);
+
+  // =======================================================
   // NAVIGATION
-  // ----------------------------------------------------------
+  // =======================================================
 
   const scrollToSection = (id) => {
     setMobileMenuOpen(false);
@@ -862,1276 +1281,999 @@ export default function KhmerRoyalFloral3D({
     });
   };
 
-  const navItems = [
-    { id: "home", label: "ទំព័រដើម" },
-    { id: "invitation", label: "សេចក្តីអញ្ជើញ" },
-    { id: "couple", label: "គូស្វាមីភរិយា" },
-    { id: "events", label: "កម្មវិធី" },
-    { id: "venue", label: "ទីតាំង" },
-    ...(galleryList.length > 0
-      ? [{ id: "gallery", label: "រូបភាព" }]
-      : []),
-  ];
+  // =======================================================
+  // ROOT STYLE
+  // =======================================================
 
-  // ----------------------------------------------------------
-  // GLOBAL STYLES
-  // ----------------------------------------------------------
-
-  const globalStyles = {
-    fontFamily: `'${design.font_family || "Battambang"}', sans-serif`,
-    color: design.text_color,
-    backgroundColor: design.background_color,
-    minHeight: "100vh",
-    overflowX: "hidden",
-    position: "relative",
-    "& *": {
-      boxSizing: "border-box",
-    },
-    "& .royal-heading": {
-      fontFamily: "'Moul', serif",
-      color: design.secondary_color,
-    },
-    "& .english-heading": {
-      fontFamily: "'Great Vibes', cursive",
-      color: design.accent_color,
-    },
+  const rootStyle = {
+    "--royal-background": backgroundColor,
+    "--royal-primary": primaryColor,
+    "--royal-gold": secondaryColor,
+    "--royal-text": textColor,
+    "--royal-accent": accentColor,
+    "--royal-card": cardColor,
+    "--royal-border": borderColor,
+    backgroundColor,
+    color: textColor,
   };
 
-  // ==========================================================
+  const navItems = [
+    ["home", "ទំព័រដើម"],
+    ["couple", "គូស្វាមីភរិយា"],
+    ["parents", "មាតាបិតា"],
+    ["countdown", "រាប់ថយក្រោយ"],
+    ["events", "កម្មវិធី"],
+    ["venue", "ទីតាំង"],
+    ["gallery", "រូបភាព"],
+  ];
+
+  // =======================================================
+  // SMALL COMPONENTS
+  // =======================================================
+
+  const CountdownItem = ({
+    value,
+    label,
+  }) => (
+    <Box
+      className="royal-card"
+      sx={{
+        minWidth: { xs: 65, sm: 100 },
+        p: { xs: 1.5, sm: 2.5 },
+        textAlign: "center",
+        borderRadius: 2,
+      }}
+    >
+      <Typography
+        className="english-heading gold-text"
+        sx={{
+          fontSize: { xs: 27, sm: 42 },
+          fontWeight: 700,
+          lineHeight: 1.2,
+        }}
+      >
+        {String(value).padStart(2, "0")}
+      </Typography>
+
+      <Typography
+        sx={{
+          color: textColor,
+          fontSize: { xs: 11, sm: 14 },
+          mt: 1,
+        }}
+      >
+        {label}
+      </Typography>
+    </Box>
+  );
+
+  const ParentCard = ({
+    title,
+    fatherName,
+    motherName,
+  }) => (
+    <RoyalCard
+      sx={{
+        textAlign: "center",
+        height: "100%",
+      }}
+    >
+      <KhmerLotus size={55} />
+
+      <Typography
+        className="khmer-heading gold-text"
+        sx={{
+          fontSize: { xs: 17, md: 20 },
+          mt: 1,
+          mb: 3,
+        }}
+      >
+        {title}
+      </Typography>
+
+      {fatherName && (
+        <Box sx={{ mb: 2 }}>
+          <Typography
+            sx={{
+              color: accentColor,
+              fontSize: 13,
+              mb: 0.5,
+            }}
+          >
+            លោកឪពុក
+          </Typography>
+
+          <Typography
+            className="khmer-heading"
+            sx={{
+              color: textColor,
+              fontSize: { xs: 15, md: 18 },
+            }}
+          >
+            {fatherName}
+          </Typography>
+        </Box>
+      )}
+
+      {motherName && (
+        <Box>
+          <Typography
+            sx={{
+              color: accentColor,
+              fontSize: 13,
+              mb: 0.5,
+            }}
+          >
+            អ្នកម្ដាយ
+          </Typography>
+
+          <Typography
+            className="khmer-heading"
+            sx={{
+              color: textColor,
+              fontSize: { xs: 15, md: 18 },
+            }}
+          >
+            {motherName}
+          </Typography>
+        </Box>
+      )}
+
+      <GoldDivider />
+    </RoyalCard>
+  );
+
+  // =======================================================
   // RENDER
-  // ==========================================================
+  // =======================================================
 
   return (
     <Box
       className="khmer-royal-root"
-      sx={globalStyles}
+      style={rootStyle}
     >
       <style>{themeFonts}</style>
 
-      {/* MUSIC */}
-      <audio
-        ref={audioRef}
-        src={musicUrl}
-        loop
-        preload="none"
-        onPlay={() => setMusicPlaying(true)}
-        onPause={() => setMusicPlaying(false)}
-      />
+      {/* AUDIO */}
 
-      {/* FLOATING DECORATIONS */}
-      <FloatingFlowers
-        enabled={design.flower_animation}
-        density={design.flower_density}
-        color={design.flower_color}
-      />
+      {musicUrl && (
+        <audio
+          ref={audioRef}
+          src={musicUrl}
+          loop
+          preload="none"
+          onEnded={handleAudioEnded}
+          onError={() => setAudioError(true)}
+        />
+      )}
 
-      {/* ======================================================
-          MUSIC CONTROL
-      ====================================================== */}
+      {/* BACKGROUND VIDEO */}
+
+      {videoUrl && (
+        <Box
+          component="video"
+          ref={videoRef}
+          src={videoUrl}
+          autoPlay
+          muted
+          loop
+          playsInline
+          sx={{
+            position: "fixed",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            opacity: videoOpacity,
+            zIndex: -2,
+            pointerEvents: "none",
+          }}
+        />
+      )}
+
+      {/* BACKGROUND IMAGE */}
+
+      {backgroundImage && (
+        <Box
+          sx={{
+            position: "fixed",
+            inset: 0,
+            backgroundImage: `url("${backgroundImage}")`,
+            backgroundPosition:
+              design.background_position || "center",
+            backgroundSize:
+              design.background_size || "cover",
+            backgroundRepeat: "no-repeat",
+            zIndex: -3,
+            pointerEvents: "none",
+          }}
+        />
+      )}
+
+      {/* OVERLAY */}
 
       <Box
         sx={{
           position: "fixed",
-          right: { xs: 12, md: 22 },
-          bottom: { xs: 14, md: 22 },
-          zIndex: 120,
-          display: "flex",
-          alignItems: "center",
-          gap: 0.5,
-          px: 1,
-          py: 0.5,
-          borderRadius: 10,
-          background: "rgba(35,10,20,.92)",
-          border: `1px solid ${design.secondary_color}`,
-          backdropFilter: "blur(14px)",
-          boxShadow: "0 8px 25px rgba(0,0,0,.3)",
+          inset: 0,
+          backgroundColor:
+            design.overlay_color || "#160B14",
+          opacity: overlayOpacity,
+          zIndex: -1,
+          pointerEvents: "none",
         }}
-      >
-        <IconButton
-          onClick={toggleMusic}
-          sx={{
-            color: design.secondary_color,
-          }}
-          aria-label="Toggle music"
-        >
-          {musicPlaying ? <Pause /> : <PlayArrow />}
-        </IconButton>
+      />
 
-        {musicPlaying ? (
-          <VolumeUp
-            sx={{
-              color: design.secondary_color,
-              fontSize: 19,
-            }}
-          />
-        ) : (
-          <VolumeOff
-            sx={{
-              color: design.secondary_color,
-              fontSize: 19,
-            }}
-          />
-        )}
+      {/* FLOWERS */}
 
-        <Box sx={{ width: { xs: 58, md: 78 }, mr: 1 }}>
-          <Slider
-            size="small"
-            value={musicVolume}
-            min={0}
-            max={100}
-            onChange={(_, value) => setMusicVolume(value)}
-            aria-label="Music volume"
-            sx={{
-              color: design.secondary_color,
-              "& .MuiSlider-thumb": {
-                width: 11,
-                height: 11,
-              },
-            }}
-          />
-        </Box>
-      </Box>
+      <FloatingFlowers
+        enabled={flowerAnimation}
+        density={flowerDensity}
+        color={design.flower_color || "#E8A0B0"}
+      />
 
-      {/* ======================================================
+      {/* ===================================================
           OPENING COVER
-      ====================================================== */}
+      =================================================== */}
 
       <AnimatePresence>
         {!showInvitation && (
           <motion.div
-            key="opening"
+            key="invitation-cover"
             initial={{ opacity: 1 }}
             exit={{
               opacity: 0,
-              scale: 1.06,
-              filter: "blur(8px)",
+              scale: 1.08,
+              transition: { duration: 1.2 },
             }}
-            transition={{ duration: 1.25 }}
             style={{
               position: "fixed",
               inset: 0,
-              zIndex: 80,
-              overflow: "hidden",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: design.background_color,
+              zIndex: 1000,
+              background:
+                `linear-gradient(rgba(30,8,18,.76),rgba(30,8,18,.88)),url("${coverImage || backgroundImage}") center/cover`,
             }}
           >
-            {/* COVER IMAGE */}
-            <Box
-              sx={{
-                position: "absolute",
-                inset: 0,
-                backgroundImage: `
-                  linear-gradient(
-                    ${design.overlay_color || "#160B14"},
-                    ${design.overlay_color || "#160B14"}
-                  ),
-                  url("${backgroundImage}")
-                `,
-                backgroundSize:
-                  design.background_size || "cover",
-                backgroundPosition:
-                  design.background_position || "center",
-                opacity: 1,
-                "&::after": {
-                  content: '""',
-                  position: "absolute",
-                  inset: 0,
-                  background: `
-                    radial-gradient(
-                      ellipse at center,
-                      transparent 5%,
-                      rgba(15,4,10,.55) 100%
-                    )
-                  `,
-                },
-              }}
-            />
-
-            {/* OPTIONAL BACKGROUND VIDEO */}
-            {videoUrl && (
-              <Box
-                component="video"
-                src={videoUrl}
-                autoPlay
-                muted
-                loop
-                playsInline
-                sx={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  opacity: design.video_opacity,
-                  zIndex: 1,
-                }}
-              />
-            )}
-
-            <Box
-              sx={{
-                position: "absolute",
-                inset: 0,
-                background: `
-                  linear-gradient(
-                    180deg,
-                    rgba(20,4,12,.5),
-                    ${design.overlay_color || "#160B14"}
-                  )
-                `,
-                opacity: design.overlay_opacity,
-                zIndex: 2,
-              }}
-            />
-
-            <FloralFrame
-              secondaryColor={design.secondary_color}
-              ornamentSize={isMobile ? 43 : 65}
-            />
-
-            <Box
-              sx={{
-                position: "relative",
-                zIndex: 5,
-                width: "100%",
-                maxWidth: 850,
-                textAlign: "center",
-                px: { xs: 4, md: 7 },
-                py: { xs: 5, md: 7 },
-              }}
-            >
-              {/* TOP DECORATION */}
+            <Box className="royal-cover">
               <motion.div
-                animate={{
-                  rotateY: [0, 12, -12, 0],
-                  y: [0, -5, 0],
-                }}
-                transition={{
-                  duration: 8,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-                style={{
-                  display: "flex",
-                  justifyContent: "center",
-                }}
-              >
-                <FloralOrnament
-                  size={isMobile ? 95 : 145}
-                  color={design.secondary_color}
-                />
-              </motion.div>
-
-              <Typography
-                sx={{
-                  mt: 2,
-                  color: design.accent_color,
-                  fontSize: { xs: 12, md: 15 },
-                  letterSpacing: { xs: 2, md: 4 },
-                }}
-              >
-                THE WEDDING CELEBRATION
-              </Typography>
-
-              <Typography
-                className="royal-heading gold-text"
-                sx={{
-                  fontSize: { xs: 19, md: 31 },
-                  mt: 2,
-                  mb: 1,
-                  lineHeight: 2,
-                  textShadow: "0 4px 20px rgba(0,0,0,.4)",
-                }}
-              >
-                សិរីមង្គលអាពាហ៍ពិពាហ៍
-              </Typography>
-
-              <Typography
-                className="english-heading"
-                sx={{
-                  fontSize: { xs: 47, md: 82 },
-                  mb: 2,
-                  lineHeight: 1.2,
-                  color: design.accent_color,
-                  textShadow: "0 5px 25px rgba(0,0,0,.5)",
-                }}
-              >
-                Wedding Invitation
-              </Typography>
-
-              <KhmerLotus
-                size={isMobile ? 130 : 190}
-                color={design.secondary_color}
-              />
-
-              <Typography
-                className="royal-heading"
-                sx={{
-                  mt: 1,
-                  fontSize: { xs: 18, md: 30 },
-                  lineHeight: 2,
-                  color: design.text_color,
-                  textShadow: "0 3px 15px rgba(0,0,0,.7)",
-                }}
-              >
-                {groomName}
-                <Box
-                  component="span"
-                  sx={{
-                    mx: 1.5,
-                    color: design.secondary_color,
-                    fontFamily: "'Playfair Display', serif",
-                  }}
-                >
-                  &
-                </Box>
-                {brideName}
-              </Typography>
-
-              {weddingDate && (
-                <Typography
-                  className="english-serif"
-                  sx={{
-                    mt: 2,
-                    color: design.accent_color,
-                    fontSize: { xs: 15, md: 20 },
-                    letterSpacing: 2,
-                  }}
-                >
-                  {formatDate(weddingDate)}
-                </Typography>
-              )}
-
-              <GoldDivider color={design.secondary_color} />
-
-              <Button
-                onClick={openInvitation}
-                variant="outlined"
-                sx={{
-                  mt: 2,
-                  px: { xs: 4, md: 6 },
-                  py: 1.5,
-                  color: design.secondary_color,
-                  borderColor: design.secondary_color,
-                  borderWidth: 1.5,
-                  borderRadius: 0,
-                  fontFamily: "'Moul', serif",
-                  fontSize: { xs: 12, md: 14 },
-                  letterSpacing: 1,
-                  background: "rgba(40,10,22,.35)",
-                  boxShadow: "0 8px 25px rgba(0,0,0,.25)",
-                  "&:hover": {
-                    backgroundColor: "rgba(212,175,55,.16)",
-                    borderColor: "#F6D982",
-                    transform: "translateY(-3px)",
-                  },
-                  transition: "all .3s ease",
-                }}
-              >
-                បើកធៀបអញ្ជើញ
-              </Button>
-
-              <Typography
-                sx={{
-                  mt: 3,
-                  color: design.text_color,
-                  opacity: 0.7,
-                  fontSize: 11,
-                  letterSpacing: 1,
-                }}
-              >
-                WITH LOVE AND BLESSINGS
-              </Typography>
-            </Box>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ======================================================
-          MAIN INVITATION
-      ====================================================== */}
-
-      {showInvitation && (
-        <motion.div
-          initial={{ opacity: 0, y: 25 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1.1 }}
-        >
-          {/* ==================================================
-              NAVIGATION
-          ================================================== */}
-
-          <Box
-            sx={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              zIndex: 100,
-              background: "rgba(30,8,18,.91)",
-              borderBottom: "1px solid rgba(212,175,55,.35)",
-              backdropFilter: "blur(16px)",
-            }}
-          >
-            <Container maxWidth="lg">
-              <Box
-                sx={{
-                  minHeight: 66,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 2,
-                }}
-              >
-                <Typography
-                  className="royal-heading"
-                  sx={{
-                    color: design.secondary_color,
-                    fontSize: { xs: 12, md: 15 },
-                  }}
-                >
-                  {groomName} & {brideName}
-                </Typography>
-
-                {isMobile ? (
-                  <IconButton
-                    onClick={() =>
-                      setMobileMenuOpen((prev) => !prev)
-                    }
-                    sx={{ color: design.secondary_color }}
-                    aria-label="Open navigation"
-                  >
-                    {mobileMenuOpen ? <Close /> : <Menu />}
-                  </IconButton>
-                ) : (
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: { md: 2.5, lg: 3 },
-                    }}
-                  >
-                    {navItems.map((item) => (
-                      <Button
-                        key={item.id}
-                        onClick={() => scrollToSection(item.id)}
-                        sx={{
-                          minWidth: 0,
-                          px: 0.5,
-                          color: design.text_color,
-                          fontFamily: "Battambang, sans-serif",
-                          fontSize: 12,
-                          "&:hover": {
-                            color: design.secondary_color,
-                            background: "transparent",
-                          },
-                        }}
-                      >
-                        {item.label}
-                      </Button>
-                    ))}
-                  </Box>
-                )}
-              </Box>
-            </Container>
-
-            <AnimatePresence>
-              {isMobile && mobileMenuOpen && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  style={{ overflow: "hidden" }}
-                >
-                  <Box
-                    sx={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 1,
-                      px: 2,
-                      pb: 2,
-                    }}
-                  >
-                    {navItems.map((item) => (
-                      <Button
-                        key={item.id}
-                        onClick={() => scrollToSection(item.id)}
-                        sx={{
-                          color: design.text_color,
-                          border: "1px solid rgba(212,175,55,.2)",
-                          fontFamily: "Battambang, sans-serif",
-                          fontSize: 12,
-                        }}
-                      >
-                        {item.label}
-                      </Button>
-                    ))}
-                  </Box>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </Box>
-
-          {/* ==================================================
-              HERO
-          ================================================== */}
-
-          <Box
-            id="home"
-            className="royal-section"
-            sx={{
-              minHeight: { xs: "100svh", md: "100vh" },
-              pt: { xs: 12, md: 13 },
-              pb: 8,
-              position: "relative",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              textAlign: "center",
-              backgroundColor: design.background_color,
-              backgroundImage: `
-                linear-gradient(
-                  ${design.overlay_color || "#160B14"},
-                  ${design.overlay_color || "#160B14"}
-                ),
-                url("${backgroundImage}")
-              `,
-              backgroundSize:
-                design.background_size || "cover",
-              backgroundPosition:
-                design.background_position || "center",
-            }}
-          >
-            {videoUrl && (
-              <Box
-                component="video"
-                src={videoUrl}
-                autoPlay
-                muted
-                loop
-                playsInline
-                sx={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  opacity: design.video_opacity,
-                  zIndex: 0,
-                }}
-              />
-            )}
-
-            <Box
-              sx={{
-                position: "absolute",
-                inset: 0,
-                background: `
-                  linear-gradient(
-                    180deg,
-                    rgba(25,5,14,.55),
-                    rgba(25,5,14,.82)
-                  )
-                `,
-                opacity: design.overlay_opacity,
-                zIndex: 1,
-              }}
-            />
-
-            <FloralFrame
-              secondaryColor={design.secondary_color}
-              ornamentSize={isMobile ? 40 : 58}
-            />
-
-            <Container
-              maxWidth="md"
-              sx={{ position: "relative", zIndex: 5 }}
-            >
-              <motion.div
-                initial={{ y: 35, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
+                initial={{ opacity: 0, y: 35 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 1.2 }}
+                className="royal-cover-frame"
               >
-                <FloralOrnament
-                  size={isMobile ? 90 : 120}
-                  color={design.secondary_color}
-                />
+                <FloralOrnament size={90} />
 
                 <Typography
-                  className="royal-heading"
+                  className="khmer-heading gold-text"
                   sx={{
-                    mt: 3,
-                    fontSize: { xs: 18, md: 28 },
-                    lineHeight: 2,
+                    fontSize: { xs: 19, md: 27 },
+                    mt: 2,
+                  }}
+                >
+                  សិរីសួស្តីអាពាហ៍ពិពាហ៍
+                </Typography>
+
+                <Typography
+                  sx={{
+                    color: "#F8EED8",
+                    mt: 2,
+                    fontSize: { xs: 15, md: 18 },
                   }}
                 >
                   សូមគោរពអញ្ជើញ
                 </Typography>
 
                 <Typography
+                  className="script-heading gold-text"
                   sx={{
-                    mt: 1,
-                    fontSize: { xs: 12, md: 16 },
-                    color: design.accent_color,
+                    fontSize: { xs: 43, md: 65 },
+                    mt: 2,
                   }}
                 >
-                  លោក លោកស្រី អ្នកនាងកញ្ញា និងភ្ញៀវកិត្តិយស
+                  Wedding Invitation
                 </Typography>
 
                 <Typography
                   className="english-heading"
                   sx={{
-                    fontSize: { xs: 49, md: 82 },
+                    fontSize: { xs: 23, md: 32 },
                     mt: 3,
-                    mb: 2,
-                    lineHeight: 1.2,
-                    textShadow: "0 4px 20px rgba(0,0,0,.5)",
-                  }}
-                >
-                  Together Forever
-                </Typography>
-
-                <KhmerLotus
-                  size={isMobile ? 130 : 180}
-                  color={design.secondary_color}
-                />
-
-                <Typography
-                  className="royal-heading gold-text"
-                  sx={{
-                    mt: 2,
-                    fontSize: { xs: 22, md: 38 },
-                    lineHeight: 1.9,
+                    color: "#F8E7A0",
                   }}
                 >
                   {groomName}
-                  <Box
-                    component="span"
-                    sx={{
-                      mx: 1.5,
-                      color: design.accent_color,
-                      fontFamily: "'Playfair Display', serif",
-                    }}
-                  >
-                    &
-                  </Box>
+                </Typography>
+
+                <Typography
+                  className="script-heading"
+                  sx={{
+                    fontSize: 34,
+                    color: secondaryColor,
+                    my: 1,
+                  }}
+                >
+                  &amp;
+                </Typography>
+
+                <Typography
+                  className="english-heading"
+                  sx={{
+                    fontSize: { xs: 23, md: 32 },
+                    color: "#F8E7A0",
+                  }}
+                >
                   {brideName}
                 </Typography>
 
-                <GoldDivider color={design.secondary_color} />
+                <GoldDivider />
 
-                {weddingDate && (
-                  <Typography
-                    className="english-serif"
-                    sx={{
-                      color: design.accent_color,
-                      fontSize: { xs: 17, md: 23 },
-                      letterSpacing: 2,
-                    }}
-                  >
-                    {formatDate(weddingDate)}
-                  </Typography>
-                )}
-
-                {venue && (
-                  <Typography
-                    sx={{
-                      mt: 1.5,
-                      color: design.text_color,
-                      fontSize: { xs: 13, md: 16 },
-                    }}
-                  >
-                    {venue}
-                  </Typography>
-                )}
-
-                <motion.div
-                  animate={{ y: [0, 10, 0] }}
-                  transition={{
-                    duration: 2,
-                    repeat: Infinity,
+                <Typography
+                  sx={{
+                    color: "#F8EED8",
+                    fontSize: 15,
+                    mb: 3,
                   }}
                 >
-                  <IconButton
-                    onClick={() => scrollToSection("invitation")}
-                    sx={{
-                      color: design.secondary_color,
-                      mt: 4,
-                      border: "1px solid rgba(212,175,55,.4)",
-                    }}
-                    aria-label="Scroll to invitation"
-                  >
-                    <KeyboardArrowDown fontSize="large" />
-                  </IconButton>
-                </motion.div>
+                  {formatDate(weddingDate)}
+                </Typography>
+
+                <Button
+                  className="royal-button"
+                  onClick={openInvitation}
+                  startIcon={<FavoriteBorder />}
+                  sx={{ mt: 1 }}
+                >
+                  បើកធៀបអាពាហ៍ពិពាហ៍
+                </Button>
+
+                <Typography
+                  sx={{
+                    color: "rgba(248,238,216,.65)",
+                    fontSize: 11,
+                    mt: 3,
+                  }}
+                >
+                  KHMER ROYAL WEDDING INVITATION
+                </Typography>
               </motion.div>
-            </Container>
-          </Box>
+            </Box>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-          {/* ==================================================
-              INVITATION MESSAGE
-          ================================================== */}
+      {/* ===================================================
+          MAIN INVITATION
+      =================================================== */}
 
-          <Box
-            id="invitation"
-            className="royal-section"
-            sx={{
-              py: { xs: 9, md: 14 },
-              px: 2,
-              background: `
-                radial-gradient(
-                  ellipse at center,
-                  ${design.card_color},
-                  ${design.background_color} 75%
-                )
-              `,
-            }}
+      <AnimatePresence>
+        {showInvitation && (
+          <motion.div
+            key="main-invitation"
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 1 }}
           >
-            <Container maxWidth="md">
-              <SectionTitle
-                khmer="សេចក្តីគោរពអញ្ជើញ"
-                english="The Invitation"
-                secondaryColor={design.secondary_color}
-                accentColor={design.accent_color}
-              />
+            {/* NAVIGATION */}
 
-              <RoyalCard
-                design={design}
-                sx={{
-                  textAlign: "center",
-                  py: { xs: 4, md: 7 },
-                  px: { xs: 3, md: 7 },
-                }}
-              >
+            <Box
+              component="header"
+              className="royal-nav"
+              sx={{
+                position: "sticky",
+                top: 0,
+                zIndex: 50,
+              }}
+            >
+              <Container maxWidth="lg">
                 <Box
                   sx={{
-                    position: "absolute",
-                    top: 15,
-                    left: 15,
-                    opacity: 0.45,
-                  }}
-                >
-                  <FloralOrnament
-                    size={42}
-                    color={design.secondary_color}
-                  />
-                </Box>
-
-                <Box
-                  sx={{
-                    position: "absolute",
-                    top: 15,
-                    right: 15,
-                    opacity: 0.45,
-                  }}
-                >
-                  <FloralOrnament
-                    size={42}
-                    color={design.secondary_color}
-                  />
-                </Box>
-
-                <FloralOrnament
-                  size={isMobile ? 70 : 90}
-                  color={design.secondary_color}
-                />
-
-                <Typography
-                  className="royal-heading"
-                  sx={{
-                    mt: 3,
-                    color: design.secondary_color,
-                    fontSize: { xs: 17, md: 23 },
-                    lineHeight: 2,
-                  }}
-                >
-                  សូមគោរពអញ្ជើញ
-                </Typography>
-
-                <Typography
-                  sx={{
-                    mt: 2,
-                    fontSize: { xs: 14, md: 18 },
-                    lineHeight: { xs: 2.4, md: 2.7 },
-                    color: design.text_color,
-                    whiteSpace: "pre-line",
-                  }}
-                >
-                  {message}
-                </Typography>
-
-                <GoldDivider color={design.secondary_color} />
-
-                <Typography
-                  className="royal-heading"
-                  sx={{
-                    mt: 3,
-                    fontSize: { xs: 19, md: 28 },
-                    lineHeight: 2,
-                    color: design.secondary_color,
-                  }}
-                >
-                  {groomName} & {brideName}
-                </Typography>
-
-                <FavoriteBorder
-                  sx={{
-                    mt: 2,
-                    color: design.secondary_color,
-                    fontSize: 30,
-                  }}
-                />
-
-                <Box
-                  sx={{
+                    minHeight: 70,
                     display: "flex",
-                    justifyContent: "center",
-                    mt: 2,
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 2,
                   }}
                 >
-                  <KhmerLotus
-                    size={isMobile ? 115 : 150}
-                    color={design.secondary_color}
-                    opacity={0.8}
-                  />
-                </Box>
-              </RoyalCard>
-            </Container>
-          </Box>
-
-          {/* ==================================================
-              THE COUPLE
-          ================================================== */}
-
-          <Box
-            id="couple"
-            className="royal-section"
-            sx={{
-              py: { xs: 9, md: 14 },
-              backgroundColor: design.background_color,
-            }}
-          >
-            <Container maxWidth="lg">
-              <SectionTitle
-                khmer="គូស្វាមីភរិយាថ្មី"
-                english="The Couple"
-                secondaryColor={design.secondary_color}
-                accentColor={design.accent_color}
-              />
-
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: {
-                    xs: "1fr",
-                    md: "1fr auto 1fr",
-                  },
-                  alignItems: "center",
-                  gap: { xs: 5, md: 4 },
-                  textAlign: "center",
-                  position: "relative",
-                  zIndex: 2,
-                }}
-              >
-                {/* GROOM */}
-                <motion.div
-                  initial={{ opacity: 0, x: -45 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.8 }}
-                >
-                  <Box
+                  <Typography
+                    className="english-heading gold-text"
                     sx={{
-                      width: { xs: 205, md: 275 },
-                      height: { xs: 205, md: 275 },
-                      mx: "auto",
-                      p: 1.2,
-                      borderRadius: "50%",
-                      border: `2px solid ${design.secondary_color}`,
-                      background: `
-                        linear-gradient(
-                          145deg,
-                          ${design.card_color},
-                          ${design.background_color}
-                        )
-                      `,
-                      boxShadow: `
-                        0 15px 45px rgba(0,0,0,.4),
-                        0 0 35px rgba(212,175,55,.12)
-                      `,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      position: "relative",
-                      "&::before": {
-                        content: '""',
-                        position: "absolute",
-                        inset: 8,
-                        borderRadius: "50%",
-                        border: "1px solid rgba(212,175,55,.45)",
-                      },
+                      fontSize: { xs: 21, md: 27 },
+                      fontWeight: 600,
                     }}
                   >
-                    <FloralOrnament
-                      size={isMobile ? 105 : 145}
-                      color={design.secondary_color}
+                    {groomName} &amp; {brideName}
+                  </Typography>
+
+                  {isMobile ? (
+                    <IconButton
+                      onClick={() =>
+                        setMobileMenuOpen((previous) => !previous)
+                      }
+                      sx={{ color: secondaryColor }}
+                      aria-label="Toggle navigation"
+                    >
+                      {mobileMenuOpen ? <Close /> : <Menu />}
+                    </IconButton>
+                  ) : (
+                    <Box
+                      sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 2,
+                      }}
+                    >
+                      {navItems.map(([id, label]) => (
+                        <Button
+                          key={id}
+                          onClick={() => scrollToSection(id)}
+                          sx={{
+                            color: textColor,
+                            fontFamily: "Battambang",
+                            fontSize: 13,
+                            "&:hover": {
+                              color: secondaryColor,
+                            },
+                          }}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+
+                <AnimatePresence>
+                  {mobileMenuOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      style={{ overflow: "hidden" }}
+                    >
+                      <Box
+                        sx={{
+                          display: "flex",
+                          flexDirection: "column",
+                          pb: 2,
+                        }}
+                      >
+                        {navItems.map(([id, label]) => (
+                          <Button
+                            key={id}
+                            onClick={() => scrollToSection(id)}
+                            sx={{
+                              color: textColor,
+                              justifyContent: "flex-start",
+                              fontFamily: "Battambang",
+                            }}
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </Box>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </Container>
+            </Box>
+
+            {/* MUSIC CONTROL */}
+
+            <Box
+              sx={{
+                position: "fixed",
+                right: { xs: 12, md: 25 },
+                bottom: { xs: 15, md: 25 },
+                zIndex: 100,
+              }}
+            >
+              <Box
+                className="royal-audio-panel"
+                sx={{
+                  borderRadius: 5,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  px: 1.5,
+                  py: 0.8,
+                }}
+              >
+                <IconButton
+                  onClick={toggleMusic}
+                  disabled={!musicUrl}
+                  sx={{ color: secondaryColor }}
+                  aria-label="Toggle music"
+                >
+                  {musicPlaying ? <Pause /> : <PlayArrow />}
+                </IconButton>
+
+                {!isMobile && (
+                  <Box sx={{ width: 95 }}>
+                    <Slider
+                      size="small"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={musicVolume}
+                      onChange={(_, value) =>
+                        setMusicVolume(value)
+                      }
+                      sx={{
+                        color: secondaryColor,
+                        "& .MuiSlider-thumb": {
+                          width: 10,
+                          height: 10,
+                        },
+                      }}
                     />
                   </Box>
+                )}
+
+                <VolumeUp
+                  sx={{
+                    color: secondaryColor,
+                    fontSize: 18,
+                  }}
+                />
+              </Box>
+
+              {audioError && (
+                <Typography
+                  sx={{
+                    color: "#F8EED8",
+                    fontSize: 10,
+                    mt: 0.5,
+                    textAlign: "center",
+                  }}
+                >
+                  មិនអាចចាក់តន្ត្រីបានទេ
+                </Typography>
+              )}
+            </Box>
+
+            {/* HERO */}
+
+            <Box
+              id="home"
+              sx={{
+                minHeight: {
+                  xs: "85vh",
+                  md: "95vh",
+                },
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                position: "relative",
+                textAlign: "center",
+                py: 8,
+                backgroundImage: coverImage
+                  ? `linear-gradient(rgba(25,5,15,.45),rgba(25,5,15,.7)),url("${coverImage}")`
+                  : "none",
+                backgroundPosition: "center",
+                backgroundSize: "cover",
+              }}
+            >
+              <Container maxWidth="md">
+                <motion.div
+                  initial={{ opacity: 0, y: 35 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 1 }}
+                >
+                  <FloralOrnament size={100} />
 
                   <Typography
-                    className="royal-heading"
+                    className="khmer-heading gold-text"
                     sx={{
-                      fontSize: { xs: 19, md: 25 },
-                      mt: 3,
-                      color: design.secondary_color,
+                      fontSize: { xs: 21, md: 30 },
+                      mt: 2,
+                    }}
+                  >
+                    សិរីមង្គលអាពាហ៍ពិពាហ៍
+                  </Typography>
+
+                  <Typography
+                    className="script-heading gold-text"
+                    sx={{
+                      fontSize: { xs: 52, md: 85 },
+                      mt: 2,
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    Wedding Invitation
+                  </Typography>
+
+                  <Typography
+                    className="english-heading"
+                    sx={{
+                      fontSize: { xs: 29, md: 52 },
+                      color: "#F8E7A0",
+                      mt: 4,
                     }}
                   >
                     {groomName}
                   </Typography>
 
                   <Typography
-                    className="english-heading"
+                    className="script-heading"
                     sx={{
-                      fontSize: 35,
-                      mt: 0.5,
-                      color: design.accent_color,
+                      fontSize: 43,
+                      color: secondaryColor,
                     }}
                   >
-                    The Groom
+                    &amp;
                   </Typography>
 
-                  <Typography
-                    sx={{
-                      color: design.text_color,
-                      opacity: 0.7,
-                      fontSize: 13,
-                      mt: 1,
-                    }}
-                  >
-                    កូនប្រុស
-                  </Typography>
-                </motion.div>
-
-                {/* HEART */}
-                <Box
-                  sx={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: 1,
-                  }}
-                >
                   <Typography
                     className="english-heading"
                     sx={{
-                      fontSize: { xs: 65, md: 85 },
-                      color: design.secondary_color,
-                      lineHeight: 1,
-                    }}
-                  >
-                    &
-                  </Typography>
-
-                  <FavoriteBorder
-                    sx={{
-                      fontSize: 27,
-                      color: design.accent_color,
-                    }}
-                  />
-                </Box>
-
-                {/* BRIDE */}
-                <motion.div
-                  initial={{ opacity: 0, x: 45 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.8 }}
-                >
-                  <Box
-                    sx={{
-                      width: { xs: 205, md: 275 },
-                      height: { xs: 205, md: 275 },
-                      mx: "auto",
-                      p: 1.2,
-                      borderRadius: "50%",
-                      border: `2px solid ${design.secondary_color}`,
-                      background: `
-                        linear-gradient(
-                          145deg,
-                          ${design.card_color},
-                          ${design.background_color}
-                        )
-                      `,
-                      boxShadow: `
-                        0 15px 45px rgba(0,0,0,.4),
-                        0 0 35px rgba(212,175,55,.12)
-                      `,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      position: "relative",
-                      "&::before": {
-                        content: '""',
-                        position: "absolute",
-                        inset: 8,
-                        borderRadius: "50%",
-                        border: "1px solid rgba(212,175,55,.45)",
-                      },
-                    }}
-                  >
-                    <FloralOrnament
-                      size={isMobile ? 105 : 145}
-                      color={design.secondary_color}
-                    />
-                  </Box>
-
-                  <Typography
-                    className="royal-heading"
-                    sx={{
-                      fontSize: { xs: 19, md: 25 },
-                      mt: 3,
-                      color: design.secondary_color,
+                      fontSize: { xs: 29, md: 52 },
+                      color: "#F8E7A0",
                     }}
                   >
                     {brideName}
                   </Typography>
 
-                  <Typography
-                    className="english-heading"
-                    sx={{
-                      fontSize: 35,
-                      mt: 0.5,
-                      color: design.accent_color,
-                    }}
-                  >
-                    The Bride
+                  <GoldDivider />
+
+                  <Typography sx={{ fontSize: 18 }}>
+                    {formatDate(weddingDate)}
                   </Typography>
 
-                  <Typography
-                    sx={{
-                      color: design.text_color,
-                      opacity: 0.7,
-                      fontSize: 13,
-                      mt: 1,
-                    }}
+                  <Button
+                    onClick={() => scrollToSection("couple")}
+                    className="royal-outline-button"
+                    endIcon={<KeyboardArrowDown />}
+                    sx={{ mt: 4 }}
                   >
-                    កូនស្រី
-                  </Typography>
+                    ស្វែងយល់បន្ថែម
+                  </Button>
                 </motion.div>
-              </Box>
-            </Container>
-          </Box>
+              </Container>
+            </Box>
 
-          {/* ==================================================
-              WEDDING EVENTS
-          ================================================== */}
+            {/* INVITATION MESSAGE */}
 
-          <Box
-            id="events"
-            className="royal-section"
-            sx={{
-              py: { xs: 9, md: 14 },
-              background: `
-                linear-gradient(
-                  180deg,
-                  ${design.card_color},
-                  ${design.background_color}
-                )
-              `,
-            }}
-          >
-            <Container maxWidth="md">
-              <SectionTitle
-                khmer="កម្មវិធីពិធីមង្គលការ"
-                english="Wedding Celebration"
-                secondaryColor={design.secondary_color}
-                accentColor={design.accent_color}
-              />
+            <Box className="royal-section">
+              <Container maxWidth="md">
+                <SectionTitle
+                  khmer="សេចក្តីគោរពអញ្ជើញ"
+                  english="With Love & Blessings"
+                />
 
-              {eventList.length > 0 ? (
-                <Box
-                  sx={{
-                    position: "relative",
-                    zIndex: 2,
-                    display: "grid",
-                    gap: 3,
-                  }}
-                >
-                  {eventList.map((event, index) => (
-                    <motion.div
-                      key={event.id || index}
-                      initial={{
-                        opacity: 0,
-                        y: 30,
-                      }}
-                      whileInView={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      viewport={{ once: true }}
-                      transition={{
-                        duration: 0.6,
-                        delay: index * 0.08,
+                <RoyalCard>
+                  <FloralFrame
+                    sx={{
+                      textAlign: "center",
+                      p: { xs: 3, md: 5 },
+                    }}
+                  >
+                    <Typography
+                      className="khmer-heading gold-text"
+                      sx={{
+                        fontSize: { xs: 18, md: 23 },
+                        mb: 3,
                       }}
                     >
-                      <Box
-                        sx={{
-                          display: "grid",
-                          gridTemplateColumns: {
-                            xs: "65px 1fr",
-                            md: "90px 1fr",
-                          },
-                          alignItems: "center",
-                          gap: { xs: 2, md: 3 },
-                          p: { xs: 2, md: 3 },
-                          border: "1px solid rgba(212,175,55,.48)",
-                          background: "rgba(255,255,255,.035)",
-                          boxShadow: "0 12px 35px rgba(0,0,0,.15)",
-                          position: "relative",
-                          "&:hover": {
-                            background: "rgba(212,175,55,.07)",
-                            borderColor: design.secondary_color,
-                          },
-                          transition: "all .3s ease",
-                        }}
-                      >
-                        <Box
-                          sx={{
-                            width: { xs: 60, md: 78 },
-                            height: { xs: 60, md: 78 },
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            border: `1px solid ${design.secondary_color}`,
-                            background: "rgba(212,175,55,.06)",
-                          }}
-                        >
-                          <Typography
-                            className="english-serif"
-                            sx={{
-                              fontSize: { xs: 23, md: 31 },
-                              color: design.secondary_color,
-                            }}
-                          >
-                            {String(index + 1).padStart(2, "0")}
-                          </Typography>
-                        </Box>
+                      សូមគោរពអញ្ជើញ
+                    </Typography>
 
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography
-                            className="royal-heading"
-                            sx={{
-                              fontSize: { xs: 15, md: 19 },
-                              lineHeight: 1.9,
-                              color: design.secondary_color,
-                            }}
-                          >
-                            {event.title}
-                          </Typography>
+                    <Typography
+                      sx={{
+                        fontSize: { xs: 15, md: 18 },
+                        lineHeight: 2.2,
+                        color: textColor,
+                        whiteSpace: "pre-line",
+                      }}
+                    >
+                      {message}
+                    </Typography>
 
-                          <Box
-                            sx={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              alignItems: "center",
-                              gap: 1.5,
-                              mt: 1,
-                              color: design.accent_color,
-                              fontSize: 13,
-                            }}
-                          >
-                            {(event.event_date || weddingDate) && (
-                              <Box
-                                sx={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 0.5,
-                                }}
-                              >
-                                <CalendarMonth sx={{ fontSize: 16 }} />
-                                {formatEventDate(
-                                  event.event_date || weddingDate
-                                )}
-                              </Box>
-                            )}
+                    <Typography
+                      className="khmer-heading"
+                      sx={{
+                        color: secondaryColor,
+                        mt: 4,
+                        fontSize: 17,
+                      }}
+                    >
+                      ដោយក្តីគោរព និងស្រឡាញ់
+                    </Typography>
+                  </FloralFrame>
+                </RoyalCard>
+              </Container>
+            </Box>
 
-                            {(event.time || event.event_time) && (
-                              <Box
-                                sx={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 0.5,
-                                }}
-                              >
-                                <AccessTime sx={{ fontSize: 16 }} />
-                                {event.time || event.event_time}
-                              </Box>
-                            )}
-                          </Box>
+            {/* COUPLE */}
 
-                          {event.location && (
-                            <Typography
-                              sx={{
-                                mt: 1,
-                                fontSize: 13,
-                                color: design.text_color,
-                                opacity: 0.85,
-                              }}
-                            >
-                              <LocationOn
-                                sx={{
-                                  fontSize: 15,
-                                  verticalAlign: "middle",
-                                  mr: 0.5,
-                                }}
-                              />
-                              {event.location}
-                            </Typography>
-                          )}
+            <Box
+              id="couple"
+              className="royal-section"
+              sx={{
+                background:
+                  "linear-gradient(180deg,rgba(80,20,42,.12),rgba(80,20,42,.35))",
+              }}
+            >
+              <Container maxWidth="lg">
+                <SectionTitle
+                  khmer="គូស្វាមីភរិយា"
+                  english="The Happy Couple"
+                />
 
-                          {event.description && (
-                            <Typography
-                              sx={{
-                                mt: 1,
-                                fontSize: 13,
-                                lineHeight: 2,
-                                color: design.text_color,
-                                opacity: 0.75,
-                              }}
-                            >
-                              {event.description}
-                            </Typography>
-                          )}
-                        </Box>
-                      </Box>
-                    </motion.div>
-                  ))}
-                </Box>
-              ) : (
-                <RoyalCard
-                  design={design}
+                <Box
                   sx={{
-                    textAlign: "center",
-                    position: "relative",
-                    zIndex: 2,
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "1fr",
+                      md: "1fr 100px 1fr",
+                    },
+                    alignItems: "center",
+                    gap: 4,
                   }}
                 >
-                  <CalendarMonth
+                  <Box sx={{ textAlign: "center" }}>
+                    <RoyalCard>
+                      {groomImage ? (
+                        <Box
+                          className="royal-photo-frame"
+                          sx={{
+                            maxWidth: 300,
+                            mx: "auto",
+                          }}
+                        >
+                          <img
+                            src={groomImage}
+                            alt={groomName}
+                            loading="lazy"
+                          />
+                        </Box>
+                      ) : (
+                        <FloralOrnament size={150} />
+                      )}
+
+                      <Typography
+                        className="script-heading gold-text"
+                        sx={{
+                          fontSize: 42,
+                          mt: 3,
+                        }}
+                      >
+                        The Groom
+                      </Typography>
+
+                      <Typography
+                        className="khmer-heading"
+                        sx={{
+                          color: textColor,
+                          fontSize: 23,
+                          mt: 1,
+                        }}
+                      >
+                        {groomName}
+                      </Typography>
+                    </RoyalCard>
+                  </Box>
+
+                  <Box
                     sx={{
-                      color: design.secondary_color,
-                      fontSize: 48,
+                      display: "flex",
+                      justifyContent: "center",
+                      alignItems: "center",
                     }}
+                  >
+                    <motion.div
+                      animate={{
+                        scale: [1, 1.15, 1],
+                        rotate: [0, 5, -5, 0],
+                      }}
+                      transition={{
+                        duration: 3,
+                        repeat: Infinity,
+                      }}
+                    >
+                      <FavoriteBorder
+                        sx={{
+                          color: secondaryColor,
+                          fontSize: { xs: 55, md: 70 },
+                        }}
+                      />
+                    </motion.div>
+                  </Box>
+
+                  <Box sx={{ textAlign: "center" }}>
+                    <RoyalCard>
+                      {brideImage ? (
+                        <Box
+                          className="royal-photo-frame"
+                          sx={{
+                            maxWidth: 300,
+                            mx: "auto",
+                          }}
+                        >
+                          <img
+                            src={brideImage}
+                            alt={brideName}
+                            loading="lazy"
+                          />
+                        </Box>
+                      ) : (
+                        <FloralOrnament size={150} />
+                      )}
+
+                      <Typography
+                        className="script-heading gold-text"
+                        sx={{
+                          fontSize: 42,
+                          mt: 3,
+                        }}
+                      >
+                        The Bride
+                      </Typography>
+
+                      <Typography
+                        className="khmer-heading"
+                        sx={{
+                          color: textColor,
+                          fontSize: 23,
+                          mt: 1,
+                        }}
+                      >
+                        {brideName}
+                      </Typography>
+                    </RoyalCard>
+                  </Box>
+                </Box>
+              </Container>
+            </Box>
+
+            {/* PARENTS */}
+
+            {hasParents && (
+              <Box
+                id="parents"
+                className="royal-section"
+                sx={{
+                  background:
+                    "linear-gradient(180deg,rgba(43,16,27,.2),rgba(80,20,42,.25))",
+                }}
+              >
+                <Container maxWidth="lg">
+                  <SectionTitle
+                    khmer="មាតាបិតាទាំងសងខាង"
+                    english="Our Beloved Parents"
                   />
 
                   <Typography
-                    className="royal-heading"
                     sx={{
+                      color: textColor,
+                      textAlign: "center",
+                      fontSize: { xs: 14, md: 16 },
+                      lineHeight: 2,
+                      mb: 4,
+                    }}
+                  >
+                    ដោយមានការគាំទ្រ និងពរជ័យពីមាតាបិតាជាទីគោរព
+                  </Typography>
+
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                        xs: "1fr",
+                        md: "1fr 1fr",
+                      },
+                      gap: 3,
+                    }}
+                  >
+                    {hasGroomParents && (
+                      <ParentCard
+                        title="មាតាបិតាខាងកូនកំលោះ"
+                        fatherName={groomFatherName}
+                        motherName={groomMotherName}
+                      />
+                    )}
+
+                    {hasBrideParents && (
+                      <ParentCard
+                        title="មាតាបិតាខាងកូនក្រមុំ"
+                        fatherName={brideFatherName}
+                        motherName={brideMotherName}
+                      />
+                    )}
+                  </Box>
+                </Container>
+              </Box>
+            )}
+
+            {/* COUNTDOWN */}
+
+            <Box
+              id="countdown"
+              className="royal-section"
+              sx={{
+                background:
+                  "linear-gradient(180deg,rgba(80,20,42,.25),rgba(20,5,15,.35))",
+              }}
+            >
+              <Container maxWidth="md">
+                <SectionTitle
+                  khmer="រាប់ថយក្រោយទៅកាន់ថ្ងៃមង្គលការ"
+                  english="The Wedding Countdown"
+                />
+
+                <RoyalCard sx={{ textAlign: "center" }}>
+                  <FloralOrnament size={75} />
+
+                  <Typography
+                    className="khmer-heading"
+                    sx={{
+                      color: textColor,
+                      fontSize: { xs: 16, md: 20 },
                       mt: 2,
-                      fontSize: 18,
-                      color: design.secondary_color,
+                      mb: 3,
+                    }}
+                  >
+                    {groomName} &amp; {brideName}
+                  </Typography>
+
+                  {countdown && !countdown.expired ? (
+                    <Box
+                      sx={{
+                        display: "flex",
+                        justifyContent: "center",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: { xs: 1, sm: 2 },
+                      }}
+                    >
+                      <CountdownItem
+                        value={countdown.days}
+                        label="ថ្ងៃ"
+                      />
+
+                      <CountdownItem
+                        value={countdown.hours}
+                        label="ម៉ោង"
+                      />
+
+                      <CountdownItem
+                        value={countdown.minutes}
+                        label="នាទី"
+                      />
+
+                      <CountdownItem
+                        value={countdown.seconds}
+                        label="វិនាទី"
+                      />
+                    </Box>
+                  ) : countdown?.expired ? (
+                    <Typography
+                      className="khmer-heading gold-text"
+                      sx={{
+                        fontSize: { xs: 20, md: 27 },
+                        lineHeight: 2,
+                      }}
+                    >
+                      រីករាយថ្ងៃអាពាហ៍ពិពាហ៍!
+                    </Typography>
+                  ) : (
+                    <Typography
+                      sx={{
+                        color: textColor,
+                        lineHeight: 2,
+                      }}
+                    >
+                      សូមបញ្ចូលថ្ងៃមង្គលការឱ្យបានត្រឹមត្រូវ
+                      ដើម្បីបង្ហាញការរាប់ថយក្រោយ។
+                    </Typography>
+                  )}
+
+                  <GoldDivider />
+
+                  <Typography
+                    className="english-heading gold-text"
+                    sx={{
+                      fontSize: { xs: 20, md: 27 },
                     }}
                   >
                     {formatDate(weddingDate)}
@@ -2140,495 +2282,613 @@ export default function KhmerRoyalFloral3D({
                   {weddingTime && (
                     <Typography
                       sx={{
+                        color: textColor,
                         mt: 1,
-                        color: design.accent_color,
                       }}
                     >
                       {weddingTime}
                     </Typography>
                   )}
-
-                  <Typography
-                    sx={{
-                      mt: 2,
-                      color: design.text_color,
-                    }}
-                  >
-                    សូមអញ្ជើញចូលរួមអបអរសាទរថ្ងៃដ៏មានអត្ថន័យនេះ។
-                  </Typography>
                 </RoyalCard>
-              )}
-            </Container>
-          </Box>
+              </Container>
+            </Box>
 
-          {/* ==================================================
-              VENUE
-          ================================================== */}
+            {/* SAVE THE DATE */}
 
-          <Box
-            id="venue"
-            className="royal-section"
-            sx={{
-              py: { xs: 9, md: 14 },
-              backgroundColor: design.background_color,
-            }}
-          >
-            <Container maxWidth="md">
-              <SectionTitle
-                khmer="ទីតាំងប្រារព្ធពិធី"
-                english="Wedding Venue"
-                secondaryColor={design.secondary_color}
-                accentColor={design.accent_color}
-              />
-
-              <RoyalCard
-                design={design}
-                sx={{
-                  textAlign: "center",
-                  position: "relative",
-                  zIndex: 2,
-                }}
-              >
-                <LocationOn
-                  sx={{
-                    color: design.secondary_color,
-                    fontSize: 54,
-                  }}
+            <Box className="royal-section">
+              <Container maxWidth="md">
+                <SectionTitle
+                  khmer="ថ្ងៃដ៏មានអត្ថន័យ"
+                  english="Save The Date"
                 />
 
-                <Typography
-                  className="royal-heading"
-                  sx={{
-                    fontSize: { xs: 18, md: 25 },
-                    mt: 2,
-                    lineHeight: 2,
-                    color: design.secondary_color,
-                  }}
-                >
-                  {venue || "ទីតាំងប្រារព្ធពិធី"}
-                </Typography>
-
-                {address && (
-                  <Typography
+                <RoyalCard sx={{ textAlign: "center" }}>
+                  <CalendarMonth
                     sx={{
-                      mt: 2,
-                      lineHeight: 2.2,
-                      color: design.text_color,
-                      fontSize: { xs: 13, md: 16 },
+                      fontSize: 55,
+                      color: secondaryColor,
                     }}
-                  >
-                    {address}
-                  </Typography>
-                )}
-
-                {weddingTime && (
-                  <Typography
-                    sx={{
-                      mt: 2,
-                      color: design.accent_color,
-                    }}
-                  >
-                    <AccessTime
-                      sx={{
-                        fontSize: 18,
-                        verticalAlign: "middle",
-                        mr: 1,
-                      }}
-                    />
-                    {weddingTime}
-                  </Typography>
-                )}
-
-                {mapUrl && (
-                  <Button
-                    component="a"
-                    href={mapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    variant="outlined"
-                    startIcon={<LocationOn />}
-                    sx={{
-                      mt: 4,
-                      px: 4,
-                      py: 1.3,
-                      color: design.secondary_color,
-                      borderColor: design.secondary_color,
-                      borderRadius: 0,
-                      fontFamily: "Battambang, sans-serif",
-                      "&:hover": {
-                        background: "rgba(212,175,55,.1)",
-                        borderColor: design.accent_color,
-                      },
-                    }}
-                  >
-                    មើលទីតាំងលើផែនទី
-                  </Button>
-                )}
-
-                {phone && (
-                  <Typography
-                    sx={{
-                      mt: 3,
-                      color: design.text_color,
-                      fontSize: 14,
-                    }}
-                  >
-                    ទំនាក់ទំនង៖ {phone}
-                  </Typography>
-                )}
-
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "center",
-                    mt: 3,
-                  }}
-                >
-                  <KhmerLotus
-                    size={150}
-                    color={design.secondary_color}
                   />
-                </Box>
-              </RoyalCard>
-            </Container>
-          </Box>
 
-          {/* ==================================================
-              GALLERY
-          ================================================== */}
+                  <Typography
+                    className="english-heading gold-text"
+                    sx={{
+                      fontSize: { xs: 28, md: 45 },
+                      mt: 2,
+                    }}
+                  >
+                    {formatDate(weddingDate) || "Wedding Day"}
+                  </Typography>
 
-          {galleryList.length > 0 && (
+                  {weddingTime && (
+                    <Typography
+                      sx={{
+                        color: textColor,
+                        fontSize: 18,
+                        mt: 2,
+                      }}
+                    >
+                      <AccessTime
+                        sx={{
+                          verticalAlign: "middle",
+                          mr: 1,
+                          color: secondaryColor,
+                        }}
+                      />
+
+                      {weddingTime}
+                    </Typography>
+                  )}
+
+                  <Typography
+                    className="khmer-heading"
+                    sx={{
+                      color: secondaryColor,
+                      mt: 3,
+                    }}
+                  >
+                    រីករាយក្នុងថ្ងៃពិសេសរបស់យើង
+                  </Typography>
+                </RoyalCard>
+              </Container>
+            </Box>
+
+            {/* EVENTS */}
+
+            <Box
+              id="events"
+              className="royal-section"
+              sx={{
+                background: "rgba(20,5,15,.25)",
+              }}
+            >
+              <Container maxWidth="md">
+                <SectionTitle
+                  khmer="កម្មវិធីមង្គលការ"
+                  english="Wedding Events"
+                />
+
+                {normalizedEvents.length > 0 ? (
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 3,
+                    }}
+                  >
+                    {normalizedEvents.map((event, index) => (
+                      <motion.div
+                        key={event.id || index}
+                        initial={{
+                          opacity: 0,
+                          x: index % 2 ? 30 : -30,
+                        }}
+                        whileInView={{
+                          opacity: 1,
+                          x: 0,
+                        }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.6 }}
+                      >
+                        <RoyalCard>
+                          <Box
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 2,
+                            }}
+                          >
+                            <Box
+                              sx={{
+                                width: 48,
+                                height: 48,
+                                flexShrink: 0,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                borderRadius: "50%",
+                                border: `1px solid ${secondaryColor}`,
+                                color: secondaryColor,
+                                fontSize: 19,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {index + 1}
+                            </Box>
+
+                            <Box sx={{ flex: 1 }}>
+                              <Typography
+                                className="khmer-heading"
+                                sx={{
+                                  color: secondaryColor,
+                                  fontSize: {
+                                    xs: 16,
+                                    md: 19,
+                                  },
+                                }}
+                              >
+                                {event.title || "កម្មវិធី"}
+                              </Typography>
+
+                              {event.event_date && (
+                                <Typography
+                                  sx={{
+                                    color: textColor,
+                                    fontSize: 14,
+                                    mt: 1,
+                                  }}
+                                >
+                                  <CalendarMonth
+                                    sx={{
+                                      fontSize: 16,
+                                      verticalAlign: "middle",
+                                      mr: 1,
+                                    }}
+                                  />
+
+                                  {formatEventDate(
+                                    event.event_date
+                                  )}
+                                </Typography>
+                              )}
+
+                              {(event.time || event.event_time) && (
+                                <Typography
+                                  sx={{
+                                    color: textColor,
+                                    fontSize: 14,
+                                    mt: 0.5,
+                                  }}
+                                >
+                                  <AccessTime
+                                    sx={{
+                                      fontSize: 16,
+                                      verticalAlign: "middle",
+                                      mr: 1,
+                                    }}
+                                  />
+
+                                  {event.time || event.event_time}
+                                </Typography>
+                              )}
+
+                              {event.location && (
+                                <Typography
+                                  sx={{
+                                    color: textColor,
+                                    fontSize: 14,
+                                    mt: 0.5,
+                                  }}
+                                >
+                                  <LocationOn
+                                    sx={{
+                                      fontSize: 16,
+                                      verticalAlign: "middle",
+                                      mr: 1,
+                                    }}
+                                  />
+
+                                  {event.location}
+                                </Typography>
+                              )}
+
+                              {event.description && (
+                                <Typography
+                                  sx={{
+                                    color: "rgba(248,238,216,.8)",
+                                    mt: 1,
+                                    lineHeight: 1.9,
+                                  }}
+                                >
+                                  {event.description}
+                                </Typography>
+                              )}
+                            </Box>
+                          </Box>
+                        </RoyalCard>
+                      </motion.div>
+                    ))}
+                  </Box>
+                ) : (
+                  <RoyalCard sx={{ textAlign: "center" }}>
+                    <Typography sx={{ color: textColor }}>
+                      កម្មវិធីមង្គលការនឹងត្រូវប្រកាសនៅពេលក្រោយ។
+                    </Typography>
+                  </RoyalCard>
+                )}
+              </Container>
+            </Box>
+
+            {/* VENUE */}
+
+            <Box
+              id="venue"
+              className="royal-section"
+            >
+              <Container maxWidth="md">
+                <SectionTitle
+                  khmer="ទីតាំងពិធីមង្គលការ"
+                  english="Wedding Venue"
+                />
+
+                <RoyalCard sx={{ textAlign: "center" }}>
+                  <LocationOn
+                    sx={{
+                      color: secondaryColor,
+                      fontSize: 55,
+                    }}
+                  />
+
+                  <Typography
+                    className="khmer-heading gold-text"
+                    sx={{
+                      fontSize: 23,
+                      mt: 2,
+                    }}
+                  >
+                    {venue || "ទីតាំងពិធីមង្គលការ"}
+                  </Typography>
+
+                  {address && (
+                    <Typography
+                      sx={{
+                        color: textColor,
+                        mt: 2,
+                        lineHeight: 2,
+                      }}
+                    >
+                      {address}
+                    </Typography>
+                  )}
+
+                  {mapUrl && isValidUrl(mapUrl) && (
+                    <Button
+                      component="a"
+                      href={mapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="royal-button"
+                      startIcon={<LocationOn />}
+                      endIcon={<OpenInNew />}
+                      sx={{ mt: 3 }}
+                    >
+                      មើលទីតាំងលើផែនទី
+                    </Button>
+                  )}
+
+                  {phone && (
+                    <Box sx={{ mt: 3 }}>
+                      <Button
+                        component="a"
+                        href={`tel:${phone}`}
+                        className="royal-outline-button"
+                        startIcon={<Phone />}
+                      >
+                        {phone}
+                      </Button>
+                    </Box>
+                  )}
+                </RoyalCard>
+              </Container>
+            </Box>
+
+            {/* GALLERY */}
+
             <Box
               id="gallery"
               className="royal-section"
               sx={{
-                py: { xs: 9, md: 14 },
-                background: `
-                  linear-gradient(
-                    180deg,
-                    ${design.card_color},
-                    ${design.background_color}
-                  )
-                `,
+                background: "rgba(20,5,15,.3)",
               }}
             >
               <Container maxWidth="lg">
                 <SectionTitle
-                  khmer="រូបភាពអនុស្សាវរីយ៍"
-                  english="Our Memories"
-                  secondaryColor={design.secondary_color}
-                  accentColor={design.accent_color}
+                  khmer="អនុស្សាវរីយ៍ដ៏ស្រស់ស្អាត"
+                  english="Beautiful Memories"
                 />
 
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: {
-                      xs: "1fr 1fr",
-                      sm: "repeat(2, 1fr)",
-                      md: "repeat(3, 1fr)",
-                    },
-                    gap: { xs: 1.5, md: 3 },
-                    position: "relative",
-                    zIndex: 2,
-                  }}
-                >
-                  {galleryList.map((item, index) => (
-                    <motion.div
-                      key={item.id || index}
-                      initial={{
-                        opacity: 0,
-                        y: 25,
-                      }}
-                      whileInView={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      viewport={{ once: true }}
-                      transition={{
-                        duration: 0.5,
-                        delay: (index % 3) * 0.08,
-                      }}
-                      whileHover={{ y: -5 }}
-                    >
-                      <Box
-                        onClick={() =>
-                          setSelectedImage(item.image_url)
-                        }
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(event) => {
-                          if (
-                            event.key === "Enter" ||
-                            event.key === " "
-                          ) {
-                            setSelectedImage(item.image_url);
-                          }
-                        }}
-                        sx={{
-                          position: "relative",
-                          overflow: "hidden",
-                          border: `1px solid ${design.secondary_color}`,
-                          aspectRatio: index % 4 === 0 ? "4 / 5" : "1 / 1",
-                          cursor: "pointer",
-                          background: design.card_color,
-                          boxShadow: "0 12px 30px rgba(0,0,0,.25)",
-                          "&:hover img": {
-                            transform: "scale(1.08)",
-                          },
-                          "&:hover .gallery-overlay": {
-                            opacity: 1,
-                          },
-                        }}
-                      >
-                        <Box
-                          component="img"
-                          src={item.image_url}
-                          alt={item.caption || "Wedding gallery"}
-                          loading="lazy"
-                          sx={{
-                            width: "100%",
-                            height: "100%",
-                            objectFit: "cover",
-                            display: "block",
-                            transition: "transform .6s ease",
-                          }}
-                        />
+                {normalizedGallery.length > 0 ? (
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                        xs: "repeat(2,1fr)",
+                        sm: "repeat(3,1fr)",
+                        md: "repeat(3,1fr)",
+                      },
+                      gap: {
+                        xs: 1.5,
+                        md: 3,
+                      },
+                    }}
+                  >
+                    {normalizedGallery.map((item, index) => {
+                      const imageUrl = item.image_url;
 
-                        <Box
-                          className="gallery-overlay"
-                          sx={{
-                            position: "absolute",
-                            inset: 0,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            background: "rgba(20,5,12,.3)",
+                      const openImage = () => {
+                        setSelectedImage({
+                          url: imageUrl,
+                          caption: item.caption || "",
+                        });
+                      };
+
+                      return (
+                        <motion.div
+                          key={item.id || imageUrl || index}
+                          initial={{
                             opacity: 0,
-                            transition: "opacity .3s ease",
+                            y: 25,
                           }}
+                          whileInView={{
+                            opacity: 1,
+                            y: 0,
+                          }}
+                          viewport={{ once: true }}
+                          transition={{ duration: 0.5 }}
                         >
-                          <FavoriteBorder
-                            sx={{
-                              color: "#FFF4D0",
-                              fontSize: 35,
-                            }}
-                          />
-                        </Box>
-
-                        {item.caption && (
                           <Box
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Open gallery image ${index + 1}`}
+                            onClick={openImage}
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === "Enter" ||
+                                event.key === " "
+                              ) {
+                                event.preventDefault();
+                                openImage();
+                              }
+                            }}
                             sx={{
-                              position: "absolute",
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              p: 1.5,
-                              background:
-                                "linear-gradient(transparent, rgba(15,4,10,.88))",
+                              cursor: "pointer",
+                              overflow: "hidden",
+                              border: `1px solid ${borderColor}`,
+                              p: 0.7,
+                              background: cardColor,
+                              "&:focus-visible": {
+                                outline: `2px solid ${secondaryColor}`,
+                                outlineOffset: 3,
+                              },
                             }}
                           >
-                            <Typography
-                              sx={{
-                                fontSize: 12,
-                                textAlign: "center",
-                                color: "#FFF4EA",
+                            <Box
+                              component="img"
+                              src={imageUrl}
+                              alt={
+                                item.caption ||
+                                `Wedding gallery ${index + 1}`
+                              }
+                              loading="lazy"
+                              className="royal-gallery-image"
+                              onError={(event) => {
+                                console.error(
+                                  "Gallery image failed:",
+                                  imageUrl
+                                );
+
+                                event.currentTarget.style.display =
+                                  "none";
                               }}
-                            >
-                              {item.caption}
-                            </Typography>
+                              sx={{
+                                display: "block",
+                                width: "100%",
+                                aspectRatio: "4/5",
+                                objectFit: "cover",
+                              }}
+                            />
+
+                            {item.caption && (
+                              <Typography
+                                sx={{
+                                  color: textColor,
+                                  fontSize: 12,
+                                  textAlign: "center",
+                                  p: 1,
+                                }}
+                              >
+                                {item.caption}
+                              </Typography>
+                            )}
                           </Box>
-                        )}
-                      </Box>
-                    </motion.div>
-                  ))}
-                </Box>
+                        </motion.div>
+                      );
+                    })}
+                  </Box>
+                ) : (
+                  <RoyalCard sx={{ textAlign: "center" }}>
+                    <FloralOrnament size={75} />
+
+                    <Typography
+                      className="english-heading gold-text"
+                      sx={{
+                        fontSize: 25,
+                        mt: 2,
+                      }}
+                    >
+                      Beautiful Memories
+                    </Typography>
+
+                    <Typography
+                      sx={{
+                        color: textColor,
+                        mt: 2,
+                        lineHeight: 2,
+                      }}
+                    >
+                      រូបភាពអនុស្សាវរីយ៍នឹងត្រូវបង្ហាញនៅទីនេះ។
+                    </Typography>
+                  </RoyalCard>
+                )}
               </Container>
             </Box>
-          )}
 
-          {/* ==================================================
-              IMAGE LIGHTBOX
-          ================================================== */}
+            {/* LIGHTBOX */}
 
-          <Dialog
-            open={Boolean(selectedImage)}
-            onClose={() => setSelectedImage(null)}
-            maxWidth="lg"
-            fullWidth
-            PaperProps={{
-              sx: {
-                background: "#160B14",
-                border: `1px solid ${design.secondary_color}`,
-                borderRadius: 0,
-                overflow: "hidden",
-              },
-            }}
-          >
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "flex-end",
-                p: 1,
+            <Dialog
+              open={Boolean(selectedImage)}
+              onClose={() => setSelectedImage(null)}
+              maxWidth="lg"
+              fullWidth
+              fullScreen={isMobile}
+              PaperProps={{
+                sx: {
+                  background: "#160B14",
+                  border: "1px solid rgba(212,175,55,.6)",
+                },
               }}
             >
-              <IconButton
-                onClick={() => setSelectedImage(null)}
-                sx={{ color: design.secondary_color }}
-                aria-label="Close image"
+              <DialogContent
+                sx={{
+                  p: { xs: 1, md: 2 },
+                  position: "relative",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                }}
               >
-                <Close />
-              </IconButton>
-            </Box>
-
-            <DialogContent
-              sx={{
-                pt: 0,
-                display: "flex",
-                justifyContent: "center",
-              }}
-            >
-              {selectedImage && (
-                <Box
-                  component="img"
-                  src={selectedImage}
-                  alt="Wedding memory"
+                <IconButton
+                  onClick={() => setSelectedImage(null)}
+                  aria-label="Close image"
                   sx={{
-                    display: "block",
-                    maxWidth: "100%",
-                    maxHeight: "75vh",
-                    objectFit: "contain",
+                    position: "absolute",
+                    top: 10,
+                    right: 10,
+                    zIndex: 2,
+                    color: "#F8EED8",
+                    background: "rgba(0,0,0,.55)",
                   }}
-                />
-              )}
-            </DialogContent>
-          </Dialog>
+                >
+                  <Close />
+                </IconButton>
 
-          {/* ==================================================
-              FOOTER
-          ================================================== */}
+                {selectedImage && (
+                  <>
+                    <Box
+                      component="img"
+                      src={selectedImage.url}
+                      alt={
+                        selectedImage.caption ||
+                        "Wedding gallery"
+                      }
+                      onError={(event) => {
+                        console.error(
+                          "Lightbox image failed:",
+                          selectedImage.url
+                        );
 
-          <Box
-            className="royal-section"
-            sx={{
-              py: { xs: 8, md: 11 },
-              px: 2,
-              textAlign: "center",
-              background: `
-                radial-gradient(
-                  ellipse at center,
-                  ${design.card_color},
-                  #1A0911 75%
-                )
-              `,
-              position: "relative",
-            }}
-          >
-            <FloralFrame
-              secondaryColor={design.secondary_color}
-              inset={{ xs: 8, md: 18 }}
-              ornamentSize={isMobile ? 38 : 52}
-            />
+                        event.currentTarget.style.display =
+                          "none";
+                      }}
+                      sx={{
+                        display: "block",
+                        maxWidth: "100%",
+                        maxHeight: isMobile
+                          ? "82vh"
+                          : "78vh",
+                        objectFit: "contain",
+                        mt: 4,
+                      }}
+                    />
+
+                    {selectedImage.caption && (
+                      <Typography
+                        sx={{
+                          color: textColor,
+                          textAlign: "center",
+                          mt: 2,
+                        }}
+                      >
+                        {selectedImage.caption}
+                      </Typography>
+                    )}
+                  </>
+                )}
+              </DialogContent>
+            </Dialog>
+
+            {/* FOOTER */}
 
             <Box
+              component="footer"
               sx={{
-                position: "relative",
-                zIndex: 5,
+                py: 8,
+                textAlign: "center",
+                background:
+                  "linear-gradient(180deg,rgba(30,8,18,.3),rgba(15,4,10,.95))",
+                borderTop: "1px solid rgba(212,175,55,.35)",
               }}
             >
-              <FloralOrnament
-                size={isMobile ? 80 : 105}
-                color={design.secondary_color}
-              />
+              <Container maxWidth="md">
+                <FloralOrnament size={85} />
 
-              <Typography
-                className="english-heading"
-                sx={{
-                  fontSize: { xs: 48, md: 70 },
-                  mt: 2,
-                  color: design.accent_color,
-                }}
-              >
-                Thank You
-              </Typography>
-
-              <Typography
-                className="royal-heading"
-                sx={{
-                  mt: 2,
-                  fontSize: { xs: 15, md: 21 },
-                  lineHeight: 2.4,
-                  color: design.secondary_color,
-                }}
-              >
-                សូមអរគុណចំពោះវត្តមានដ៏មានតម្លៃរបស់លោកអ្នក
-              </Typography>
-
-              <Typography
-                sx={{
-                  mt: 2,
-                  color: design.text_color,
-                  fontSize: 14,
-                  opacity: 0.85,
-                }}
-              >
-                ដែលបានចូលរួមជាសាក្សីក្នុងថ្ងៃដ៏មានអត្ថន័យរបស់យើងខ្ញុំ។
-              </Typography>
-
-              <GoldDivider color={design.secondary_color} />
-
-              <Typography
-                className="royal-heading"
-                sx={{
-                  mt: 3,
-                  fontSize: { xs: 17, md: 23 },
-                  color: design.secondary_color,
-                }}
-              >
-                {groomName} & {brideName}
-              </Typography>
-
-              {weddingDate && (
                 <Typography
-                  className="english-serif"
+                  className="script-heading gold-text"
                   sx={{
+                    fontSize: { xs: 42, md: 60 },
                     mt: 2,
-                    color: design.accent_color,
+                  }}
+                >
+                  Thank You
+                </Typography>
+
+                <Typography
+                  className="khmer-heading"
+                  sx={{
+                    color: textColor,
+                    fontSize: 17,
+                    mt: 2,
+                  }}
+                >
+                  សូមអរគុណចំពោះវត្តមានដ៏មានតម្លៃរបស់លោកអ្នក
+                </Typography>
+
+                <Typography
+                  className="english-heading gold-text"
+                  sx={{
+                    fontSize: { xs: 22, md: 30 },
+                    mt: 3,
+                  }}
+                >
+                  {groomName} &amp; {brideName}
+                </Typography>
+
+                <GoldDivider />
+
+                <Typography
+                  sx={{
+                    color: "rgba(248,238,216,.5)",
+                    fontSize: 11,
                     letterSpacing: 2,
                   }}
                 >
-                  {formatDate(weddingDate)}
+                  KHMER ROYAL WEDDING INVITATION
                 </Typography>
-              )}
-
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "center",
-                  mt: 3,
-                }}
-              >
-                <KhmerLotus
-                  size={isMobile ? 125 : 170}
-                  color={design.secondary_color}
-                />
-              </Box>
-
-              <Typography
-                sx={{
-                  mt: 3,
-                  color: design.text_color,
-                  opacity: 0.45,
-                  fontSize: 11,
-                  letterSpacing: 1,
-                }}
-              >
-                KHMER ROYAL FLORAL 3D WEDDING INVITATION
-              </Typography>
+              </Container>
             </Box>
-          </Box>
-        </motion.div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Box>
   );
 }

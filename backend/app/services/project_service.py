@@ -1,5 +1,7 @@
 
 import re
+import uuid
+
 from typing import Any, Dict, List, Optional
 
 from app.database import execute, rows_as_dicts
@@ -22,20 +24,33 @@ PROJECT_FIELDS = (
 
 
 # =========================================================
-# PROJECT SETTINGS FIELDS
+# SETTINGS FIELDS
 # =========================================================
 
 SETTING_FIELDS = (
+    "groom_name",
+    "bride_name",
+    "groom_father_name",
+    "groom_mother_name",
+    "bride_father_name",
+    "bride_mother_name",
+    "wedding_date",
+    "wedding_time",
+    "venue",
+    "address",
     "map_url",
     "phone",
     "message",
     "cover_image",
     "background_image",
     "background_color",
+    "primary_color",
+    "secondary_color",
     "text_color",
     "accent_color",
     "border_color",
     "card_background_color",
+    "font_family",
     "overlay_color",
     "overlay_opacity",
     "background_position",
@@ -54,17 +69,34 @@ SETTING_FIELDS = (
 # =========================================================
 
 DEFAULT_SETTINGS = {
+    "groom_name": "",
+    "bride_name": "",
+    "groom_father_name": "",
+    "groom_mother_name": "",
+    "bride_father_name": "",
+    "bride_mother_name": "",
+
+    "wedding_date": "",
+    "wedding_time": "",
+    "venue": "",
+    "address": "",
+
     "map_url": "",
     "phone": "",
     "message": "",
+
     "cover_image": "",
     "background_image": "",
 
     "background_color": "#190D18",
+    "primary_color": "#8B1735",
+    "secondary_color": "#D4AF37",
     "text_color": "#FFF4EA",
     "accent_color": "#E8B86D",
     "border_color": "#D8A6A1",
     "card_background_color": "#38202F",
+    "font_family": "Battambang",
+
     "overlay_color": "#160B14",
     "overlay_opacity": 0.48,
 
@@ -81,262 +113,284 @@ DEFAULT_SETTINGS = {
 }
 
 
-COLOR_FIELDS = {
-    "background_color",
-    "text_color",
-    "accent_color",
-    "border_color",
-    "card_background_color",
-    "overlay_color",
-    "flower_color",
-}
+# =========================================================
+# IMAGE CATEGORIES
+# =========================================================
 
-BOOLEAN_FIELDS = {
-    "flower_animation",
-}
-
-INTEGER_FIELDS = {
-    "flower_density",
-}
-
-OPACITY_FIELDS = {
-    "overlay_opacity",
-    "video_opacity",
-}
+IMAGE_CATEGORIES = (
+    "cover",
+    "background",
+    "decoration",
+    "gallery",
+    "flower",
+    "ornament",
+)
 
 
 # =========================================================
 # BASIC HELPERS
 # =========================================================
 
-def _get_value(data: Any, key: str, default: Any = None) -> Any:
-    if isinstance(data, dict):
-        return data.get(key, default)
+def _to_dict(data: Any) -> Dict[str, Any]:
+    if data is None:
+        return {}
 
-    return getattr(data, key, default)
-
-
-def _model_to_dict(data: Any) -> Dict[str, Any]:
     if isinstance(data, dict):
         return dict(data)
 
     if hasattr(data, "model_dump"):
-        return data.model_dump()
-
-    if hasattr(data, "dict"):
-        return data.dict()
-
-    raise TypeError("Project data must be a dictionary or Pydantic model.")
-
-
-def _clean_text(value: Any) -> str:
-    if value is None:
-        return ""
-
-    return str(value).strip()
-
-
-# =========================================================
-# VALIDATION
-# =========================================================
-
-def _validate_color(value: Any, field_name: str) -> str:
-    color = _clean_text(value)
-
-    if not color:
-        return DEFAULT_SETTINGS[field_name]
-
-    if not re.fullmatch(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})", color):
-        raise ValueError(f"{field_name} must be a valid HEX color.")
-
-    return color.upper()
-
-
-def _validate_opacity(value: Any, field_name: str) -> float:
-    if value is None or value == "":
-        return float(DEFAULT_SETTINGS[field_name])
-
-    try:
-        opacity = float(value)
-    except (TypeError, ValueError):
-        raise ValueError(
-            f"{field_name} must be a number between 0 and 1."
+        return data.model_dump(
+            exclude_unset=True,
+            exclude_none=True,
         )
 
-    if not 0 <= opacity <= 1:
-        raise ValueError(f"{field_name} must be between 0 and 1.")
+    if hasattr(data, "dict"):
+        return data.dict(
+            exclude_unset=True,
+            exclude_none=True,
+        )
 
-    return opacity
-
-
-def _validate_boolean(value: Any, field_name: str) -> bool:
-    if value is None or value == "":
-        return bool(DEFAULT_SETTINGS[field_name])
-
-    if isinstance(value, bool):
-        return value
-
-    if isinstance(value, int) and value in (0, 1):
-        return bool(value)
-
-    normalized = str(value).strip().lower()
-
-    if normalized in ("true", "1", "yes", "on"):
-        return True
-
-    if normalized in ("false", "0", "no", "off"):
-        return False
-
-    raise ValueError(f"{field_name} must be true or false.")
+    return {}
 
 
-def _validate_integer(value: Any, field_name: str) -> int:
-    if value is None or value == "":
-        return int(DEFAULT_SETTINGS[field_name])
-
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"{field_name} must be an integer.")
-
-    if field_name == "flower_density" and not 0 <= number <= 20:
-        raise ValueError("flower_density must be between 0 and 20.")
-
-    return number
+def _filter_fields(
+    data: Dict[str, Any],
+    allowed_fields,
+) -> Dict[str, Any]:
+    return {
+        key: value
+        for key, value in data.items()
+        if key in allowed_fields
+    }
 
 
-def _normalize_setting_value(field_name: str, value: Any) -> Any:
-    if field_name in COLOR_FIELDS:
-        return _validate_color(value, field_name)
+def _normalize_text(value: Any) -> Optional[str]:
+    if value is None:
+        return None
 
-    if field_name in OPACITY_FIELDS:
-        return _validate_opacity(value, field_name)
+    if isinstance(value, str):
+        value = value.strip()
 
-    if field_name in BOOLEAN_FIELDS:
-        return _validate_boolean(value, field_name)
+        return value if value else None
 
-    if field_name in INTEGER_FIELDS:
-        return _validate_integer(value, field_name)
-
-    if field_name in ("background_position", "background_size"):
-        return _clean_text(value) or DEFAULT_SETTINGS[field_name]
-
-    return _clean_text(value)
+    return str(value)
 
 
-def _validate_project_values(data: Dict[str, Any]) -> Dict[str, Any]:
+def _normalize_boolean(value: Any) -> int:
+    if isinstance(value, str):
+        return 1 if value.lower() in (
+            "true",
+            "1",
+            "yes",
+            "on",
+        ) else 0
+
+    return 1 if bool(value) else 0
+
+
+def _normalize_settings(
+    data: Dict[str, Any],
+) -> Dict[str, Any]:
+
     result = {}
 
-    for field in PROJECT_FIELDS:
-        if field not in data:
+    for key, value in data.items():
+
+        if key not in SETTING_FIELDS:
             continue
 
-        value = data[field]
+        if key == "flower_animation":
+            result[key] = _normalize_boolean(value)
 
-        if field in ("groom_name", "bride_name"):
-            value = _clean_text(value)
+        elif key in (
+            "overlay_opacity",
+            "video_opacity",
+        ):
+            if value is not None:
+                result[key] = float(value)
 
-            if not value:
-                raise ValueError(f"{field} is required.")
-
-        elif field == "design":
-            value = "floral3d"
-
-        elif field == "status":
-            value = _clean_text(value).lower()
-
-            if value not in ("draft", "published"):
-                raise ValueError(
-                    "status must be either draft or published."
-                )
+        elif key == "flower_density":
+            if value is not None:
+                result[key] = int(value)
 
         else:
-            value = _clean_text(value)
+            result[key] = value
 
-        result[field] = value
+    return result
 
-    result["design"] = "floral3d"
+
+def _extract_settings(
+    data: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Merge nested settings and top-level settings.
+
+    Priority:
+    1. Nested settings
+    2. Top-level fields override nested values
+    """
+
+    nested = _to_dict(
+        data.get("settings")
+    )
+
+    nested_settings = _filter_fields(
+        nested,
+        SETTING_FIELDS,
+    )
+
+    top_level_settings = _filter_fields(
+        data,
+        SETTING_FIELDS,
+    )
+
+    merged = {
+        **nested_settings,
+        **top_level_settings,
+    }
+
+    return _normalize_settings(merged)
+
+
+def _normalize_project_data(
+    data: Dict[str, Any],
+) -> Dict[str, Any]:
+
+    result = _filter_fields(
+        data,
+        PROJECT_FIELDS,
+    )
+
+    for key in (
+        "groom_name",
+        "bride_name",
+        "wedding_date",
+        "wedding_time",
+        "venue",
+        "address",
+        "design",
+        "status",
+    ):
+        if key in result:
+            result[key] = _normalize_text(
+                result[key]
+            )
+
+    if not result.get("design"):
+        result["design"] = "floral3d"
+
+    if not result.get("status"):
+        result["status"] = "draft"
 
     return result
 
 
 # =========================================================
-# SLUG GENERATOR
+# SLUG HELPERS
 # =========================================================
 
-async def _generate_unique_slug(
+def _normalize_slug(value: str) -> str:
+
+    value = str(value or "").strip().lower()
+
+    value = re.sub(
+        r"[^\w]+",
+        "-",
+        value,
+        flags=re.UNICODE,
+    )
+
+    value = value.strip("-_")
+
+    return value or "wedding"
+
+
+async def generate_unique_slug(
     groom_name: str,
     bride_name: str,
+    exclude_id: Optional[int] = None,
 ) -> str:
 
-    raw_name = f"{groom_name}-{bride_name}".lower()
+    base = _normalize_slug(
+        f"{groom_name}-{bride_name}"
+    )
 
-    slug = re.sub(r"[^a-z0-9]+", "-", raw_name).strip("-")
-
-    if not slug:
-        slug = "wedding"
-
-    base_slug = slug
+    slug = base
     counter = 1
 
     while True:
-        result = await execute(
-            """
-            SELECT id
-            FROM weddings
-            WHERE slug = ?
-            LIMIT 1
-            """,
-            (slug,),
-        )
 
-        if not rows_as_dicts(result):
+        if exclude_id is None:
+            row = await fetch_project_by_slug(slug)
+
+        else:
+            row = await _fetch_one(
+                """
+                SELECT id
+                FROM weddings
+                WHERE slug = ?
+                  AND id != ?
+                """,
+                [slug, exclude_id],
+            )
+
+        if not row:
             return slug
 
         counter += 1
-        slug = f"{base_slug}-{counter}"
+        slug = f"{base}-{counter}"
+
+
+# =========================================================
+# DATABASE HELPERS
+# =========================================================
+
+async def _fetch_all(
+    sql: str,
+    args: Optional[List[Any]] = None,
+) -> List[Dict[str, Any]]:
+
+    result = await execute(
+        sql,
+        args or [],
+    )
+
+    return await rows_as_dicts(result)
+
+
+async def _fetch_one(
+    sql: str,
+    args: Optional[List[Any]] = None,
+) -> Optional[Dict[str, Any]]:
+
+    rows = await _fetch_all(sql, args)
+
+    return rows[0] if rows else None
+
+
+async def fetch_project_by_slug(
+    slug: str,
+) -> Optional[Dict[str, Any]]:
+
+    return await _fetch_one(
+        """
+        SELECT id
+        FROM weddings
+        WHERE slug = ?
+        """,
+        [slug],
+    )
 
 
 # =========================================================
 # SETTINGS HELPERS
 # =========================================================
 
-def _prepare_settings(data: Any) -> Dict[str, Any]:
-    settings = {}
+async def get_project_settings(
+    wedding_id: int,
+) -> Dict[str, Any]:
 
-    for field in SETTING_FIELDS:
-        value = _get_value(data, field, DEFAULT_SETTINGS[field])
-
-        if value is None:
-            value = DEFAULT_SETTINGS[field]
-
-        settings[field] = _normalize_setting_value(field, value)
-
-    return settings
-
-
-def _normalize_settings_row(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    normalized = dict(DEFAULT_SETTINGS)
-
-    if not row:
-        return normalized
-
-    for field in SETTING_FIELDS:
-        value = row.get(field, DEFAULT_SETTINGS[field])
-
-        if value is None:
-            value = DEFAULT_SETTINGS[field]
-
-        try:
-            normalized[field] = _normalize_setting_value(field, value)
-        except (ValueError, TypeError):
-            normalized[field] = DEFAULT_SETTINGS[field]
-
-    return normalized
-
-
-async def _get_settings(wedding_id: int) -> Dict[str, Any]:
-    result = await execute(
+    row = await _fetch_one(
         """
         SELECT *
         FROM wedding_settings
@@ -344,53 +398,36 @@ async def _get_settings(wedding_id: int) -> Dict[str, Any]:
         ORDER BY id DESC
         LIMIT 1
         """,
-        (wedding_id,),
+        [wedding_id],
     )
 
-    rows = rows_as_dicts(result)
+    settings = dict(DEFAULT_SETTINGS)
 
-    return _normalize_settings_row(rows[0] if rows else None)
+    if row:
+        for key in SETTING_FIELDS:
+            if key in row and row[key] is not None:
+                settings[key] = row[key]
 
-
-async def _insert_settings(
-    wedding_id: int,
-    settings: Dict[str, Any],
-) -> None:
-
-    fields = ["wedding_id", *SETTING_FIELDS]
-
-    values = [
-        wedding_id,
-        *[settings[field] for field in SETTING_FIELDS],
-    ]
-
-    placeholders = ", ".join(["?"] * len(fields))
-    columns = ", ".join(fields)
-
-    await execute(
-        f"""
-        INSERT INTO wedding_settings ({columns})
-        VALUES ({placeholders})
-        """,
-        tuple(values),
+    settings["flower_animation"] = bool(
+        settings["flower_animation"]
     )
 
+    return settings
 
-async def _update_settings(
+
+async def save_project_settings(
     wedding_id: int,
-    updates: Dict[str, Any],
-) -> None:
+    settings_data: Dict[str, Any],
+) -> Dict[str, Any]:
 
-    updates = {
-        field: value
-        for field, value in updates.items()
-        if field in SETTING_FIELDS
-    }
+    settings_data = _normalize_settings(
+        settings_data
+    )
 
-    if not updates:
-        return
+    if not settings_data:
+        return await get_project_settings(wedding_id)
 
-    result = await execute(
+    existing = await _fetch_one(
         """
         SELECT id
         FROM wedding_settings
@@ -398,97 +435,265 @@ async def _update_settings(
         ORDER BY id DESC
         LIMIT 1
         """,
-        (wedding_id,),
+        [wedding_id],
     )
 
-    existing = rows_as_dicts(result)
+    if existing:
 
-    if not existing:
-        settings = dict(DEFAULT_SETTINGS)
+        columns = list(settings_data.keys())
 
-        for field, value in updates.items():
-            settings[field] = _normalize_setting_value(field, value)
+        assignments = ", ".join(
+            f"{column} = ?"
+            for column in columns
+        )
 
-        await _insert_settings(wedding_id, settings)
-        return
+        values = [
+            settings_data[column]
+            for column in columns
+        ]
 
-    assignments = []
-    values = []
+        values.append(existing["id"])
 
-    for field, value in updates.items():
-        assignments.append(f"{field} = ?")
-        values.append(_normalize_setting_value(field, value))
+        await execute(
+            f"""
+            UPDATE wedding_settings
+            SET {assignments},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            values,
+        )
 
-    assignments.append("updated_at = CURRENT_TIMESTAMP")
-    values.append(wedding_id)
+    else:
 
-    await execute(
-        f"""
-        UPDATE wedding_settings
-        SET {", ".join(assignments)}
-        WHERE wedding_id = ?
-        """,
-        tuple(values),
-    )
+        columns = [
+            "wedding_id",
+            *settings_data.keys(),
+        ]
+
+        placeholders = ", ".join(
+            "?" for _ in columns
+        )
+
+        values = [
+            wedding_id,
+            *settings_data.values(),
+        ]
+
+        await execute(
+            f"""
+            INSERT INTO wedding_settings (
+                {", ".join(columns)}
+            )
+            VALUES ({placeholders})
+            """,
+            values,
+        )
+
+    return await get_project_settings(wedding_id)
 
 
-def _attach_settings(
-    project: Dict[str, Any],
-    settings: Dict[str, Any],
+# =========================================================
+# EVENT HELPERS
+# =========================================================
+
+def _normalize_event(
+    event: Any,
+    index: int = 0,
 ) -> Dict[str, Any]:
 
-    normalized = _normalize_settings_row(settings)
+    data = _to_dict(event)
 
-    project["design"] = "floral3d"
-    project["settings"] = normalized
-    project.update(normalized)
+    title = _normalize_text(
+        data.get("title")
+    )
 
-    return project
+    if not title:
+        raise ValueError(
+            f"Event #{index + 1}: title is required"
+        )
+
+    event_date = (
+        data.get("event_date")
+        or data.get("date")
+    )
+
+    event_time = (
+        data.get("event_time")
+        or data.get("time")
+    )
+
+    location = (
+        data.get("location")
+        or data.get("venue")
+    )
+
+    session = (
+        data.get("session")
+        or "morning"
+    )
+
+    if session not in (
+        "morning",
+        "evening",
+    ):
+        raise ValueError(
+            f"Event #{index + 1}: invalid session"
+        )
+
+    return {
+        "title": title,
+        "event_date": _normalize_text(event_date),
+        "event_time": _normalize_text(event_time),
+        "location": _normalize_text(location),
+        "description": _normalize_text(
+            data.get("description")
+        ),
+        "session": session,
+        "sort_order": int(
+            data.get("sort_order", index)
+        ),
+    }
+
+
+async def get_project_events(
+    wedding_id: int,
+) -> List[Dict[str, Any]]:
+
+    return await _fetch_all(
+        """
+        SELECT *
+        FROM wedding_events
+        WHERE wedding_id = ?
+        ORDER BY
+            CASE session
+                WHEN 'morning' THEN 1
+                WHEN 'evening' THEN 2
+                ELSE 3
+            END,
+            sort_order ASC,
+            id ASC
+        """,
+        [wedding_id],
+    )
+
+
+async def save_project_events(
+    wedding_id: int,
+    events: List[Any],
+) -> List[Dict[str, Any]]:
+
+    normalized = [
+        _normalize_event(event, index)
+        for index, event in enumerate(events)
+    ]
+
+    # Validate every event before deleting old data.
+    await execute(
+        """
+        DELETE FROM wedding_events
+        WHERE wedding_id = ?
+        """,
+        [wedding_id],
+    )
+
+    for event in normalized:
+
+        await execute(
+            """
+            INSERT INTO wedding_events (
+                wedding_id,
+                title,
+                event_date,
+                event_time,
+                location,
+                description,
+                session,
+                sort_order
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                wedding_id,
+                event["title"],
+                event["event_date"],
+                event["event_time"],
+                event["location"],
+                event["description"],
+                event["session"],
+                event["sort_order"],
+            ],
+        )
+
+    return await get_project_events(wedding_id)
 
 
 # =========================================================
 # GALLERY HELPERS
 # =========================================================
 
-async def _get_gallery(wedding_id: int) -> List[Dict[str, Any]]:
-    result = await execute(
+def _normalize_gallery_item(
+    item: Any,
+    index: int = 0,
+) -> Dict[str, Any]:
+
+    data = _to_dict(item)
+
+    image_url = _normalize_text(
+        data.get("image_url")
+    )
+
+    if not image_url:
+        raise ValueError(
+            f"Gallery image #{index + 1}: image_url is required"
+        )
+
+    return {
+        "image_url": image_url,
+        "caption": _normalize_text(
+            data.get("caption")
+        ),
+        "sort_order": int(
+            data.get("sort_order", index)
+        ),
+    }
+
+
+async def get_project_gallery(
+    wedding_id: int,
+) -> List[Dict[str, Any]]:
+
+    return await _fetch_all(
         """
         SELECT *
         FROM gallery
         WHERE wedding_id = ?
         ORDER BY sort_order ASC, id ASC
         """,
-        (wedding_id,),
+        [wedding_id],
     )
 
-    return rows_as_dicts(result)
 
-
-async def _save_gallery(
+async def save_project_gallery(
     wedding_id: int,
-    gallery: Optional[List[Any]],
-) -> None:
+    gallery: List[Any],
+) -> List[Dict[str, Any]]:
 
-    if gallery is None:
-        return
+    normalized = [
+        _normalize_gallery_item(item, index)
+        for index, item in enumerate(gallery)
+    ]
 
+    # Validate before deleting existing gallery.
     await execute(
-        "DELETE FROM gallery WHERE wedding_id = ?",
-        (wedding_id,),
+        """
+        DELETE FROM gallery
+        WHERE wedding_id = ?
+        """,
+        [wedding_id],
     )
 
-    for index, item in enumerate(gallery):
-        image_url = _clean_text(_get_value(item, "image_url", ""))
-
-        if not image_url:
-            continue
-
-        caption = _clean_text(_get_value(item, "caption", ""))
-
-        try:
-            sort_order = int(_get_value(item, "sort_order", index))
-        except (TypeError, ValueError):
-            sort_order = index
+    for item in normalized:
 
         await execute(
             """
@@ -500,8 +705,132 @@ async def _save_gallery(
             )
             VALUES (?, ?, ?, ?)
             """,
-            (wedding_id, image_url, caption, sort_order),
+            [
+                wedding_id,
+                item["image_url"],
+                item["caption"],
+                item["sort_order"],
+            ],
         )
+
+    return await get_project_gallery(wedding_id)
+
+
+# =========================================================
+# PROJECT IMAGES HELPERS
+# =========================================================
+
+async def get_project_images(
+    wedding_id: int,
+) -> List[Dict[str, Any]]:
+
+    return await _fetch_all(
+        """
+        SELECT *
+        FROM project_images
+        WHERE wedding_id = ?
+        ORDER BY category ASC, sort_order ASC
+        """,
+        [wedding_id],
+    )
+
+
+async def get_project_images_by_ids(
+    wedding_ids: List[int],
+) -> Dict[int, List[Dict[str, Any]]]:
+
+    if not wedding_ids:
+        return {}
+
+    placeholders = ", ".join(
+        "?" for _ in wedding_ids
+    )
+
+    rows = await _fetch_all(
+        f"""
+        SELECT *
+        FROM project_images
+        WHERE wedding_id IN ({placeholders})
+        ORDER BY category ASC, sort_order ASC
+        """,
+        wedding_ids,
+    )
+
+    result = {
+        wedding_id: []
+        for wedding_id in wedding_ids
+    }
+
+    for row in rows:
+
+        wedding_id = row.get("wedding_id")
+
+        if wedding_id in result:
+            result[wedding_id].append(row)
+
+    return result
+
+
+def _attach_project_images(
+    project: Dict[str, Any],
+    images: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+
+    images_by_category = {
+        category: []
+        for category in IMAGE_CATEGORIES
+    }
+
+    for image in images:
+
+        category = image.get("category")
+
+        if category not in images_by_category:
+            images_by_category[category] = []
+
+        images_by_category[category].append(image)
+
+    project["images"] = images
+    project["images_by_category"] = images_by_category
+
+    return project
+
+
+# =========================================================
+# PROJECT DATA ASSEMBLY
+# =========================================================
+
+async def _attach_project_data(
+    project: Dict[str, Any],
+) -> Dict[str, Any]:
+
+    if not project:
+        return project
+
+    wedding_id = project["id"]
+
+    project["settings"] = await get_project_settings(
+        wedding_id
+    )
+
+    project["events"] = await get_project_events(
+        wedding_id
+    )
+
+    project["gallery"] = await get_project_gallery(
+        wedding_id
+    )
+
+    images = await get_project_images(
+        wedding_id
+    )
+
+    _attach_project_images(
+        project,
+        images,
+    )
+
+    return project
 
 
 # =========================================================
@@ -512,29 +841,19 @@ async def get_project_by_id(
     project_id: int,
 ) -> Optional[Dict[str, Any]]:
 
-    result = await execute(
+    project = await _fetch_one(
         """
         SELECT *
         FROM weddings
         WHERE id = ?
-        LIMIT 1
         """,
-        (project_id,),
+        [project_id],
     )
 
-    rows = rows_as_dicts(result)
-
-    if not rows:
+    if not project:
         return None
 
-    project = rows[0]
-
-    settings = await _get_settings(project_id)
-    _attach_settings(project, settings)
-
-    project["gallery"] = await _get_gallery(project_id)
-
-    return project
+    return await _attach_project_data(project)
 
 
 # =========================================================
@@ -545,49 +864,29 @@ async def get_project_by_slug(
     slug: str,
 ) -> Optional[Dict[str, Any]]:
 
-    result = await execute(
+    project = await _fetch_one(
         """
         SELECT *
         FROM weddings
         WHERE slug = ?
           AND status = 'published'
-        LIMIT 1
         """,
-        (slug,),
+        [slug],
     )
 
-    rows = rows_as_dicts(result)
-
-    if not rows:
+    if not project:
         return None
 
-    project = rows[0]
-    project_id = project["id"]
-
-    settings = await _get_settings(project_id)
-    _attach_settings(project, settings)
-
-    project["gallery"] = await _get_gallery(project_id)
-
-    return project
+    return await _attach_project_data(project)
 
 
 # =========================================================
-# LIST ALL PROJECTS - OPTIMIZED
+# LIST PROJECTS
 # =========================================================
 
 async def list_projects() -> List[Dict[str, Any]]:
-    """
-    Load all projects using only 3 database queries:
-    1. Projects
-    2. All project settings
-    3. All project galleries
 
-    Avoids the previous N+1 query problem.
-    """
-
-    # Query 1: Load projects
-    result = await execute(
+    projects = await _fetch_all(
         """
         SELECT *
         FROM weddings
@@ -595,156 +894,274 @@ async def list_projects() -> List[Dict[str, Any]]:
         """
     )
 
-    projects = rows_as_dicts(result)
-
     if not projects:
         return []
 
-    project_ids = [
+    wedding_ids = [
         project["id"]
         for project in projects
     ]
 
-    placeholders = ", ".join(["?"] * len(project_ids))
+    placeholders = ", ".join(
+        "?" for _ in wedding_ids
+    )
 
-    # Query 2: Load settings for all projects
-    settings_result = await execute(
+    settings_rows = await _fetch_all(
         f"""
         SELECT *
         FROM wedding_settings
         WHERE wedding_id IN ({placeholders})
-        ORDER BY wedding_id ASC, id DESC
+        ORDER BY id DESC
         """,
-        tuple(project_ids),
+        wedding_ids,
     )
 
-    settings_rows = rows_as_dicts(settings_result)
+    events_rows = await _fetch_all(
+        f"""
+        SELECT *
+        FROM wedding_events
+        WHERE wedding_id IN ({placeholders})
+        ORDER BY sort_order ASC, id ASC
+        """,
+        wedding_ids,
+    )
 
-    settings_by_project = {}
-
-    # First row per project is the newest settings row
-    for row in settings_rows:
-        wedding_id = row["wedding_id"]
-
-        if wedding_id not in settings_by_project:
-            settings_by_project[wedding_id] = row
-
-    # Query 3: Load galleries for all projects
-    gallery_result = await execute(
+    gallery_rows = await _fetch_all(
         f"""
         SELECT *
         FROM gallery
         WHERE wedding_id IN ({placeholders})
-        ORDER BY wedding_id ASC, sort_order ASC, id ASC
+        ORDER BY sort_order ASC, id ASC
         """,
-        tuple(project_ids),
+        wedding_ids,
     )
 
-    gallery_rows = rows_as_dicts(gallery_result)
+    images_by_id = await get_project_images_by_ids(
+        wedding_ids
+    )
 
-    gallery_by_project = {
-        project_id: []
-        for project_id in project_ids
-    }
+    settings_by_id = {}
+    events_by_id = {}
+    gallery_by_id = {}
+
+    for row in settings_rows:
+        wedding_id = row.get("wedding_id")
+
+        if wedding_id not in settings_by_id:
+            settings_by_id[wedding_id] = row
+
+    for row in events_rows:
+        wedding_id = row.get("wedding_id")
+
+        events_by_id.setdefault(
+            wedding_id,
+            [],
+        ).append(row)
 
     for row in gallery_rows:
-        wedding_id = row["wedding_id"]
-        gallery_by_project.setdefault(wedding_id, []).append(row)
+        wedding_id = row.get("wedding_id")
 
-    # Attach settings and gallery
+        gallery_by_id.setdefault(
+            wedding_id,
+            [],
+        ).append(row)
+
+    result = []
+
     for project in projects:
-        project_id = project["id"]
 
-        settings = _normalize_settings_row(
-            settings_by_project.get(project_id)
+        wedding_id = project["id"]
+
+        project_settings = dict(
+            DEFAULT_SETTINGS
         )
 
-        _attach_settings(project, settings)
+        saved_settings = settings_by_id.get(
+            wedding_id
+        )
 
-        project["gallery"] = gallery_by_project.get(
-            project_id,
+        if saved_settings:
+
+            for key in SETTING_FIELDS:
+                value = saved_settings.get(key)
+
+                if value is not None:
+                    project_settings[key] = value
+
+        project_settings["flower_animation"] = bool(
+            project_settings["flower_animation"]
+        )
+
+        project["settings"] = project_settings
+
+        project["events"] = events_by_id.get(
+            wedding_id,
             [],
         )
 
-    return projects
+        project["gallery"] = gallery_by_id.get(
+            wedding_id,
+            [],
+        )
+
+        _attach_project_images(
+            project,
+            images_by_id.get(wedding_id, []),
+        )
+
+        result.append(project)
+
+    return result
 
 
 # =========================================================
 # CREATE PROJECT
 # =========================================================
 
-async def create_project(data: Any) -> Dict[str, Any]:
+async def create_project(
+    data: Any,
+) -> Dict[str, Any]:
 
-    raw_data = _model_to_dict(data)
+    data = _to_dict(data)
 
-    project_values = _validate_project_values(raw_data)
+    groom_name = _normalize_text(
+        data.get("groom_name")
+    )
 
-    groom_name = _clean_text(raw_data.get("groom_name"))
-    bride_name = _clean_text(raw_data.get("bride_name"))
+    bride_name = _normalize_text(
+        data.get("bride_name")
+    )
 
-    if not groom_name or not bride_name:
-        raise ValueError("Groom name and bride name are required.")
+    if not groom_name:
+        raise ValueError(
+            "Groom name is required"
+        )
 
-    slug = await _generate_unique_slug(groom_name, bride_name)
+    if not bride_name:
+        raise ValueError(
+            "Bride name is required"
+        )
 
-    project_values["groom_name"] = groom_name
-    project_values["bride_name"] = bride_name
-    project_values["slug"] = slug
-    project_values["design"] = "floral3d"
+    project_data = _normalize_project_data(
+        data
+    )
 
-    if not project_values.get("status"):
-        project_values["status"] = "draft"
+    project_data["groom_name"] = groom_name
+    project_data["bride_name"] = bride_name
 
-    fields = list(project_values.keys())
-    values = tuple(project_values[field] for field in fields)
+    slug = await generate_unique_slug(
+        groom_name,
+        bride_name,
+    )
 
-    placeholders = ", ".join(["?"] * len(fields))
-    columns = ", ".join(fields)
+    events = data.get("events") or []
+    gallery = data.get("gallery") or []
+
+    # Validate before creating the project.
+    normalized_events = [
+        _normalize_event(item, index)
+        for index, item in enumerate(events)
+    ]
+
+    normalized_gallery = [
+        _normalize_gallery_item(item, index)
+        for index, item in enumerate(gallery)
+    ]
+
+    settings_data = _extract_settings(data)
+
+    project_columns = [
+        "groom_name",
+        "bride_name",
+        "slug",
+        "wedding_date",
+        "wedding_time",
+        "venue",
+        "address",
+        "design",
+        "status",
+    ]
+
+    values = [
+        project_data.get("groom_name"),
+        project_data.get("bride_name"),
+        slug,
+        project_data.get("wedding_date"),
+        project_data.get("wedding_time"),
+        project_data.get("venue"),
+        project_data.get("address"),
+        project_data.get("design") or "floral3d",
+        project_data.get("status") or "draft",
+    ]
 
     await execute(
         f"""
-        INSERT INTO weddings ({columns})
-        VALUES ({placeholders})
+        INSERT INTO weddings (
+            {", ".join(project_columns)}
+        )
+        VALUES (
+            {", ".join("?" for _ in project_columns)}
+        )
         """,
         values,
     )
 
-    result = await execute(
+    project_row = await _fetch_one(
         """
-        SELECT id
+        SELECT *
         FROM weddings
         WHERE slug = ?
+        ORDER BY id DESC
         LIMIT 1
         """,
-        (slug,),
+        [slug],
     )
 
-    rows = rows_as_dicts(result)
-
-    if not rows:
+    if not project_row:
         raise RuntimeError(
-            "Project was created but could not be retrieved."
+            "Project was created but could not be retrieved"
         )
 
-    wedding_id = rows[0]["id"]
+    wedding_id = project_row["id"]
 
-    settings = _prepare_settings(raw_data)
+    # Copy core project details into settings
+    # only when those fields were not explicitly supplied.
+    for key in (
+        "groom_name",
+        "bride_name",
+        "wedding_date",
+        "wedding_time",
+        "venue",
+        "address",
+    ):
+        if key not in settings_data:
+            settings_data[key] = project_data.get(key)
 
-    await _insert_settings(wedding_id, settings)
-
-    await _save_gallery(
+    await save_project_settings(
         wedding_id,
-        raw_data.get("gallery", []),
+        settings_data,
     )
 
-    created_project = await get_project_by_id(wedding_id)
+    await save_project_events(
+        wedding_id,
+        normalized_events,
+    )
 
-    if not created_project:
+    await save_project_gallery(
+        wedding_id,
+        normalized_gallery,
+    )
+
+    result = await get_project_by_id(
+        wedding_id
+    )
+
+    if not result:
         raise RuntimeError(
-            "Could not retrieve the created wedding project."
+            "Unable to load created project"
         )
 
-    return created_project
+    return result
 
 
 # =========================================================
@@ -756,96 +1173,176 @@ async def update_project(
     data: Any,
 ) -> Optional[Dict[str, Any]]:
 
-    existing_project = await get_project_by_id(project_id)
+    existing = await _fetch_one(
+        """
+        SELECT *
+        FROM weddings
+        WHERE id = ?
+        """,
+        [project_id],
+    )
 
-    if not existing_project:
+    if not existing:
         return None
 
-    if isinstance(data, dict):
-        raw_data = dict(data)
+    data = _to_dict(data)
 
-    elif hasattr(data, "model_dump"):
-        raw_data = data.model_dump(exclude_unset=True)
+    project_data = _filter_fields(
+        data,
+        PROJECT_FIELDS,
+    )
 
-    elif hasattr(data, "dict"):
-        raw_data = data.dict(exclude_unset=True)
+    settings_data = _extract_settings(data)
 
-    else:
-        raise TypeError(
-            "Project update data must be a dictionary or Pydantic model."
+    # Preserve existing slug.
+    if "groom_name" in project_data:
+        project_data["groom_name"] = (
+            _normalize_text(
+                project_data["groom_name"]
+            )
         )
 
-    # Update project information
-    project_updates = {
-        field: raw_data[field]
-        for field in PROJECT_FIELDS
-        if field in raw_data and raw_data[field] is not None
-    }
+    if "bride_name" in project_data:
+        project_data["bride_name"] = (
+            _normalize_text(
+                project_data["bride_name"]
+            )
+        )
 
-    if project_updates:
-        project_updates = _validate_project_values(project_updates)
+    if (
+        "groom_name" in project_data
+        and not project_data["groom_name"]
+    ):
+        raise ValueError(
+            "Groom name cannot be empty"
+        )
 
-        assignments = []
-        values = []
+    if (
+        "bride_name" in project_data
+        and not project_data["bride_name"]
+    ):
+        raise ValueError(
+            "Bride name cannot be empty"
+        )
 
-        for field, value in project_updates.items():
-            assignments.append(f"{field} = ?")
-            values.append(value)
+    # Validate event and gallery replacements first.
+    normalized_events = None
+    normalized_gallery = None
+
+    if "events" in data and data["events"] is not None:
+
+        normalized_events = [
+            _normalize_event(item, index)
+            for index, item in enumerate(data["events"])
+        ]
+
+    if "gallery" in data and data["gallery"] is not None:
+
+        normalized_gallery = [
+            _normalize_gallery_item(item, index)
+            for index, item in enumerate(data["gallery"])
+        ]
+
+    # Update project core fields.
+    if project_data:
+
+        columns = list(project_data.keys())
+
+        assignments = ", ".join(
+            f"{column} = ?"
+            for column in columns
+        )
+
+        values = [
+            project_data[column]
+            for column in columns
+        ]
 
         values.append(project_id)
 
         await execute(
             f"""
             UPDATE weddings
-            SET {", ".join(assignments)}
+            SET {assignments}
             WHERE id = ?
             """,
-            tuple(values),
+            values,
         )
 
-    # Update project settings
-    setting_updates = {
-        field: raw_data[field]
-        for field in SETTING_FIELDS
-        if field in raw_data and raw_data[field] is not None
-    }
+    # Merge updated core values into settings
+    # unless the settings object explicitly overrides them.
+    for key in (
+        "groom_name",
+        "bride_name",
+        "wedding_date",
+        "wedding_time",
+        "venue",
+        "address",
+    ):
+        if key in project_data and key not in settings_data:
+            settings_data[key] = project_data[key]
 
-    if setting_updates:
-        await _update_settings(project_id, setting_updates)
+    if settings_data:
+        await save_project_settings(
+            project_id,
+            settings_data,
+        )
 
-    # Update project gallery
-    if "gallery" in raw_data:
-        await _save_gallery(project_id, raw_data["gallery"])
+    if normalized_events is not None:
+        await save_project_events(
+            project_id,
+            normalized_events,
+        )
 
-    return await get_project_by_id(project_id)
+    if normalized_gallery is not None:
+        await save_project_gallery(
+            project_id,
+            normalized_gallery,
+        )
+
+    return await get_project_by_id(
+        project_id
+    )
 
 
 # =========================================================
 # DELETE PROJECT
 # =========================================================
 
-async def delete_project(project_id: int) -> bool:
+async def delete_project(
+    project_id: int,
+) -> bool:
 
-    existing_project = await get_project_by_id(project_id)
+    existing = await _fetch_one(
+        """
+        SELECT id
+        FROM weddings
+        WHERE id = ?
+        """,
+        [project_id],
+    )
 
-    if not existing_project:
+    if not existing:
         return False
 
+    # Delete related records first.
     related_tables = (
+        "project_images",
+        "gallery",
+        "wedding_events",
         "rsvps",
         "guests",
-        "wedding_events",
-        "gallery",
         "wedding_settings",
     )
 
     for table in related_tables:
+
         await execute(
             f"""
             DELETE FROM {table}
             WHERE wedding_id = ?
             """,
-            (project_id,),
+            [project_id],
         )
 
     await execute(
@@ -853,7 +1350,7 @@ async def delete_project(project_id: int) -> bool:
         DELETE FROM weddings
         WHERE id = ?
         """,
-        (project_id,),
+        [project_id],
     )
 
     return True

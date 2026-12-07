@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, HTTPException, Depends
 
 from app.schemas import LoginInput, UserCreate
@@ -7,32 +8,50 @@ from app.security import (
     hash_password,
     create_access_token,
     get_current_user,
-    require_admin
+    require_admin,
 )
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+router = APIRouter(
+    prefix="/auth",
+    tags=["Authentication"],
+)
 
+
+# =========================================================
+# ADMIN LOGIN
+# =========================================================
 
 @router.post("/login")
 async def login(data: LoginInput):
 
     result = await execute(
-        "SELECT * FROM users WHERE email = ?",
-        [data.email.lower()]
+        """
+        SELECT *
+        FROM users
+        WHERE email = ?
+        """,
+        [data.email.lower()],
     )
 
-    users = rows_as_dicts(result)
+    # IMPORTANT: rows_as_dicts is async
+    users = await rows_as_dicts(result)
 
-    if not users or not verify_password(
-        data.password,
-        users[0]["password_hash"]
-    ):
+    if not users:
         raise HTTPException(
             status_code=401,
-            detail="Incorrect email or password"
+            detail="Incorrect email or password",
         )
 
     user = users[0]
+
+    if not verify_password(
+        data.password,
+        user["password_hash"],
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect email or password",
+        )
 
     return {
         "access_token": create_access_token(user),
@@ -41,47 +60,77 @@ async def login(data: LoginInput):
             "id": user["id"],
             "name": user["name"],
             "email": user["email"],
-            "role": user["role"]
-        }
+            "role": user["role"],
+        },
     }
 
 
+# =========================================================
+# CURRENT USER
+# =========================================================
+
 @router.get("/me")
-async def me(user=Depends(get_current_user)):
+async def me(
+    user=Depends(get_current_user),
+):
     return user
 
 
-@router.post("/users", status_code=201)
+# =========================================================
+# CREATE USER
+# =========================================================
+
+@router.post(
+    "/users",
+    status_code=201,
+)
 async def create_user(
     data: UserCreate,
-    _=Depends(require_admin)
+    _=Depends(require_admin),
 ):
 
     if data.role not in ("admin", "editor"):
         raise HTTPException(
             status_code=400,
-            detail="Role must be admin or editor"
+            detail="Role must be admin or editor",
         )
 
-    try:
-        await execute(
-            """
-            INSERT INTO users(name, email, password_hash, role)
-            VALUES (?, ?, ?, ?)
-            """,
-            [
-                data.name,
-                data.email.lower(),
-                hash_password(data.password),
-                data.role
-            ]
-        )
+    # Check duplicate email first
+    existing = await execute(
+        """
+        SELECT id
+        FROM users
+        WHERE email = ?
+        """,
+        [data.email.lower()],
+    )
 
-    except Exception:
+    existing_users = await rows_as_dicts(existing)
+
+    if existing_users:
         raise HTTPException(
             status_code=409,
-            detail="Email may already be registered"
+            detail="Email is already registered",
         )
 
-    return {"message": "User created"}
+    await execute(
+        """
+        INSERT INTO users (
+            name,
+            email,
+            password_hash,
+            role
+        )
+        VALUES (?, ?, ?, ?)
+        """,
+        [
+            data.name,
+            data.email.lower(),
+            hash_password(data.password),
+            data.role,
+        ],
+    )
 
+    return {
+        "message": "User created successfully",
+    }

@@ -5,9 +5,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.database import init_db, execute, rows_as_dicts
+from app.database import (
+    init_db,
+    execute,
+    rows_as_dicts,
+)
 from app.security import hash_password
-from app.services.migration_service import run_migrations
 
 from app.routers import (
     auth,
@@ -18,6 +21,7 @@ from app.routers import (
     gallery,
     admin,
     projects,
+    project_images,
 )
 
 
@@ -28,49 +32,91 @@ from app.routers import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    print("[STARTUP] Initializing database...")
+    print("[STARTUP] Initializing Khmer Wedding API...")
 
-    # 1. Initialize database tables
-    await init_db()
+    try:
+        # -------------------------------------------------
+        # 1. Initialize database and run migrations
+        # -------------------------------------------------
 
-    # 2. Run database migrations
-    await run_migrations()
+        print("[STARTUP] Initializing database...")
 
-    print("[STARTUP] Database initialization completed.")
+        await init_db()
 
-    # 3. Create default admin
-    admin_email = settings.admin_email.lower().strip()
+        print("[STARTUP] Database initialized successfully.")
 
-    existing = rows_as_dicts(
-        await execute(
-            "SELECT id FROM users WHERE email = ? LIMIT 1",
+        # -------------------------------------------------
+        # 2. Validate Admin Environment Settings
+        # -------------------------------------------------
+
+        admin_email = (
+            settings.admin_email or ""
+        ).lower().strip()
+
+        if not admin_email:
+            raise RuntimeError(
+                "ADMIN_EMAIL is missing in environment settings."
+            )
+
+        if not settings.admin_password:
+            raise RuntimeError(
+                "ADMIN_PASSWORD is missing in environment settings."
+            )
+
+        # -------------------------------------------------
+        # 3. Check Existing Admin
+        # -------------------------------------------------
+
+        result = await execute(
+            """
+            SELECT id
+            FROM users
+            WHERE email = ?
+            LIMIT 1
+            """,
             [admin_email],
         )
-    )
 
-    if not existing:
+        existing_admin = await rows_as_dicts(result)
 
-        await execute(
-            """
-            INSERT INTO users (
-                name,
-                email,
-                password_hash,
-                role
+        # -------------------------------------------------
+        # 4. Create Default Admin If Missing
+        # -------------------------------------------------
+
+        if not existing_admin:
+
+            await execute(
+                """
+                INSERT INTO users (
+                    name,
+                    email,
+                    password_hash,
+                    role
+                )
+                VALUES (?, ?, ?, 'admin')
+                """,
+                [
+                    settings.admin_name,
+                    admin_email,
+                    hash_password(settings.admin_password),
+                ],
             )
-            VALUES (?, ?, ?, 'admin')
-            """,
-            [
-                settings.admin_name,
-                admin_email,
-                hash_password(settings.admin_password),
-            ],
+
+            print("[STARTUP] Default Super Admin created.")
+
+        else:
+            print("[STARTUP] Super Admin already exists.")
+
+        print("[STARTUP] Khmer Wedding API is ready.")
+
+    except Exception as exc:
+
+        print(
+            "[STARTUP ERROR]",
+            repr(exc),
         )
 
-        print("[STARTUP] Default Super Admin created.")
-
-    else:
-        print("[STARTUP] Super Admin already exists.")
+        raise
 
     yield
 
@@ -83,7 +129,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Khmer Wedding System API",
-    description="Khmer Wedding Multi-Project Management System",
+    description=(
+        "Khmer Wedding Multi-Project Management System "
+        "with Invitation Builder, Guests and RSVP."
+    ),
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -96,9 +145,7 @@ app = FastAPI(
 ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-
     "https://invitation-wedding-system.vercel.app",
-
     settings.frontend_url,
 ]
 
@@ -117,8 +164,19 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=[
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+    ],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+    ],
 )
 
 
@@ -128,15 +186,50 @@ app.add_middleware(
 
 API_PREFIX = "/api"
 
-app.include_router(auth.router, prefix=API_PREFIX)
-app.include_router(users.router, prefix=API_PREFIX)
-app.include_router(projects.router, prefix=API_PREFIX)
+app.include_router(
+    auth.router,
+    prefix=API_PREFIX,
+)
 
-app.include_router(wedding.router, prefix=API_PREFIX)
-app.include_router(guests.router, prefix=API_PREFIX)
-app.include_router(rsvp.router, prefix=API_PREFIX)
-app.include_router(gallery.router, prefix=API_PREFIX)
-app.include_router(admin.router, prefix=API_PREFIX)
+app.include_router(
+    users.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    projects.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    wedding.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    guests.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    rsvp.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    gallery.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    admin.router,
+    prefix=API_PREFIX,
+)
+
+app.include_router(
+    project_images.router,
+    prefix=API_PREFIX,
+)
 
 
 # =========================================================
@@ -145,9 +238,11 @@ app.include_router(admin.router, prefix=API_PREFIX)
 
 @app.get("/")
 async def root():
+
     return {
+        "success": True,
         "message": "Khmer Wedding System API is running",
-        "version": "1.0.0",
+        "version": app.version,
         "docs": "/docs",
         "health": "/health",
     }
@@ -159,9 +254,10 @@ async def root():
 
 @app.get("/health")
 async def health():
+
     return {
         "status": "ok",
-        "database": "initialized",
+        "service": "Khmer Wedding API",
     }
 
 
@@ -171,6 +267,7 @@ async def health():
 
 @app.get("/api/test")
 async def test_api():
+
     return {
         "success": True,
         "message": "Frontend connected to Khmer Wedding Backend",
