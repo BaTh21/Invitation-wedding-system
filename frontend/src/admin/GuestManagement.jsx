@@ -43,6 +43,7 @@ import {
 
 import {
   Add,
+  ArrowBack,
   Close,
   ContentCopy,
   Delete,
@@ -57,7 +58,10 @@ import {
 
 import { QRCodeCanvas } from "qrcode.react";
 
-import { useParams } from "react-router-dom";
+import {
+  useParams,
+  useNavigate,
+} from "react-router-dom";
 
 import api from "../api";
 
@@ -140,6 +144,7 @@ export default function GuestManagement({
   weddingId: weddingIdProp,
 }) {
   const params = useParams();
+  const navigate = useNavigate();
 
   const weddingId =
     weddingIdProp ||
@@ -148,25 +153,25 @@ export default function GuestManagement({
     params.id;
 
   // ----------------------------------------------------
+  // NAVIGATION
+  // ----------------------------------------------------
+
+  const handleBackToProject = () => {
+    navigate(-1);
+  };
+
+  // ----------------------------------------------------
   // STATES
   // ----------------------------------------------------
 
   const [guests, setGuests] = useState([]);
-
   const [weddingSlug, setWeddingSlug] = useState("");
-
   const [loading, setLoading] = useState(true);
-
   const [saving, setSaving] = useState(false);
-
   const [search, setSearch] = useState("");
-
   const [formOpen, setFormOpen] = useState(false);
-
   const [editingGuest, setEditingGuest] = useState(null);
-
   const [selectedGuest, setSelectedGuest] = useState(null);
-
   const [form, setForm] = useState(INITIAL_FORM);
 
   const [snackbar, setSnackbar] = useState({
@@ -213,7 +218,6 @@ export default function GuestManagement({
 
       const data = response.data;
 
-      // Supports both array and object responses.
       const guestList = Array.isArray(data)
         ? data
         : data?.guests || [];
@@ -295,8 +299,7 @@ export default function GuestManagement({
       phone: guest.phone || "",
       email: guest.email || "",
       group_name: guest.group_name || "",
-      invitation_type:
-        guest.invitation_type || "individual",
+      invitation_type: guest.invitation_type || "individual",
       max_guests: guest.max_guests || 1,
       invitation_title: guest.invitation_title || "",
     });
@@ -387,16 +390,13 @@ export default function GuestManagement({
       group_name: form.group_name.trim() || null,
       invitation_type: form.invitation_type,
       max_guests: maxGuests,
-      invitation_title:
-        form.invitation_title.trim() || null,
+      invitation_title: form.invitation_title.trim() || null,
     };
 
     try {
       setSaving(true);
 
       if (editingGuest) {
-        // UPDATE EXISTING GUEST
-
         await api.put(
           `/guests/${editingGuest.id}`,
           payload,
@@ -409,8 +409,6 @@ export default function GuestManagement({
 
         showMessage("កែប្រែព័ត៌មានភ្ញៀវជោគជ័យ");
       } else {
-        // CREATE NEW GUEST
-
         const response = await api.post(
           "/guests",
           payload,
@@ -428,11 +426,7 @@ export default function GuestManagement({
         }
 
         if (createdGuest) {
-          setSelectedGuest({
-            ...createdGuest,
-            invitation_url:
-              createdGuest.invitation_url,
-          });
+          setSelectedGuest(createdGuest);
         }
 
         showMessage(
@@ -591,6 +585,17 @@ export default function GuestManagement({
           សូមបើក Guest Management ពីក្នុង Wedding Project
           ដែលអ្នកបានជ្រើសរើស។
         </Alert>
+
+        <Button
+          startIcon={<ArrowBack />}
+          onClick={handleBackToProject}
+          sx={{
+            mt: 2,
+            color: COLORS.burgundy,
+          }}
+        >
+          Back
+        </Button>
       </Box>
     );
   }
@@ -639,7 +644,29 @@ export default function GuestManagement({
           direction="row"
           spacing={1}
           flexWrap="wrap"
+          useFlexGap
         >
+          {/* BACK TO PROJECT */}
+
+          <Button
+            variant="outlined"
+            startIcon={<ArrowBack />}
+            onClick={handleBackToProject}
+            sx={{
+              borderColor: COLORS.gold,
+              color: COLORS.burgundy,
+              fontWeight: 700,
+              "&:hover": {
+                background: "#F5EBDD",
+                borderColor: COLORS.burgundy,
+              },
+            }}
+          >
+            Back to Project
+          </Button>
+
+          {/* REFRESH */}
+
           <Button
             variant="outlined"
             startIcon={<Refresh />}
@@ -651,6 +678,8 @@ export default function GuestManagement({
           >
             Refresh
           </Button>
+
+          {/* ADD GUEST */}
 
           <Button
             variant="contained"
@@ -1055,23 +1084,18 @@ export default function GuestManagement({
                         <Chip
                           size="small"
                           icon={
-                            guest.invitation_type ===
-                            "family" ? (
-                              <Groups />
-                            ) : (
-                              <Person />
-                            )
+                            guest.invitation_type === "family"
+                              ? <Groups />
+                              : <Person />
                           }
                           label={
-                            guest.invitation_type ===
-                            "family"
+                            guest.invitation_type === "family"
                               ? "Family"
                               : "Individual"
                           }
                           sx={{
                             background:
-                              guest.invitation_type ===
-                              "family"
+                              guest.invitation_type === "family"
                                 ? "#E8F0E6"
                                 : "#F5EBDD",
                             color: COLORS.burgundy,
@@ -1442,8 +1466,7 @@ export default function GuestManagement({
                   color="text.secondary"
                   mb={3}
                 >
-                  {selectedGuest.invitation_type ===
-                  "family"
+                  {selectedGuest.invitation_type === "family"
                     ? "Family Invitation"
                     : "Individual Invitation"}
                 </Typography>

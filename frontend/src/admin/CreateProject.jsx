@@ -28,7 +28,6 @@ import {
   CheckCircle,
   CloudUpload,
   Dashboard,
-  FolderOpen,
   Celebration,
   Favorite,
   Palette,
@@ -147,10 +146,11 @@ const SectionTitle = ({ children, icon }) => (
       {icon && (
         <Avatar
           sx={{
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             bgcolor: "rgba(101,15,34,0.09)",
             color: COLORS.burgundy,
+            border: `1px solid ${COLORS.border}`,
           }}
         >
           {icon}
@@ -226,6 +226,9 @@ const outlineButtonStyle = {
   borderColor: COLORS.burgundy,
   borderRadius: 2,
   fontWeight: 700,
+  textTransform: "none",
+  px: 2.5,
+  py: 1,
 
   "&:hover": {
     borderColor: COLORS.gold,
@@ -238,6 +241,7 @@ const goldButtonStyle = {
   color: COLORS.backgroundDark,
   borderRadius: 2,
   fontWeight: 800,
+  textTransform: "none",
   boxShadow: "0 4px 12px rgba(212,175,55,0.18)",
 
   "&:hover": {
@@ -326,9 +330,9 @@ export default function CreateWeddingProject() {
       previous.map((item, itemIndex) =>
         itemIndex === index
           ? {
-              ...item,
-              [field]: value,
-            }
+            ...item,
+            [field]: value,
+          }
           : item
       )
     );
@@ -474,10 +478,17 @@ export default function CreateWeddingProject() {
         }));
 
       // REQUEST PAYLOAD
+      // រក្សា Payload ដើមរបស់អ្នក មិនកែ Logic
+
+      const groomName = form.groom_name.trim();
+      const brideName = form.bride_name.trim();
 
       const payload = {
-        groom_name: form.groom_name.trim(),
-        bride_name: form.bride_name.trim(),
+        // Backend requires this field
+        name: `${groomName} & ${brideName}`,
+
+        groom_name: groomName,
+        bride_name: brideName,
 
         wedding_date: form.wedding_date,
         wedding_time: form.wedding_time,
@@ -582,8 +593,6 @@ export default function CreateWeddingProject() {
       }}
     >
       <Container maxWidth="xl">
-        {/* BRAND ROW */}
-
         <Stack
           direction={{ xs: "column", sm: "row" }}
           alignItems={{ xs: "flex-start", sm: "center" }}
@@ -601,6 +610,7 @@ export default function CreateWeddingProject() {
                 height: 52,
                 bgcolor: COLORS.gold,
                 color: COLORS.backgroundDark,
+                boxShadow: "0 4px 14px rgba(212,175,55,0.25)",
               }}
             >
               <Celebration sx={{ fontSize: 30 }} />
@@ -643,6 +653,7 @@ export default function CreateWeddingProject() {
                 color: COLORS.cream,
                 borderColor: "rgba(255,253,248,0.55)",
                 fontWeight: 700,
+                textTransform: "none",
 
                 "&:hover": {
                   borderColor: COLORS.gold,
@@ -661,6 +672,7 @@ export default function CreateWeddingProject() {
                 color: COLORS.lightGold,
                 borderColor: COLORS.gold,
                 fontWeight: 700,
+                textTransform: "none",
 
                 "&:hover": {
                   borderColor: COLORS.lightGold,
@@ -797,9 +809,10 @@ export default function CreateWeddingProject() {
                 background: "#FFF9ED",
                 border: `1px solid ${COLORS.border}`,
                 borderRadius: 2,
+                boxShadow: "none",
               }}
             >
-              <CardContent>
+              <CardContent sx={{ p: 3 }}>
                 <Stack
                   direction="row"
                   spacing={1}
@@ -923,8 +936,6 @@ export default function CreateWeddingProject() {
         pb: 5,
       }}
     >
-      {/* HEADER */}
-
       <PageHeader
         title="Create Wedding Project"
         subtitle="បង្កើតគម្រោងអាពាហ៍ពិពាហ៍ខ្មែរបែប Khmer Royal Luxury"
@@ -1178,6 +1189,12 @@ export default function CreateWeddingProject() {
                     border: `1px solid ${COLORS.border}`,
                     borderRadius: 2,
                     boxShadow: "none",
+                    transition: "all 0.2s ease",
+
+                    "&:hover": {
+                      borderColor: COLORS.gold,
+                      boxShadow: "0 4px 14px rgba(59,37,48,0.06)",
+                    },
                   }}
                 >
                   <CardContent sx={{ p: { xs: 2, md: 3 } }}>
@@ -1202,6 +1219,10 @@ export default function CreateWeddingProject() {
                           onClick={() =>
                             handleRemoveEvent(index)
                           }
+                          sx={{
+                            textTransform: "none",
+                            fontWeight: 700,
+                          }}
                         >
                           លុប
                         </Button>
@@ -1441,6 +1462,10 @@ export default function CreateWeddingProject() {
                     }
                     sx={{
                       color: COLORS.gold,
+                      "& .MuiSlider-thumb": {
+                        border: `2px solid ${COLORS.cream}`,
+                        boxShadow: "0 0 0 3px rgba(212,175,55,0.2)",
+                      },
                     }}
                   />
                 </Box>

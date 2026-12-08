@@ -149,7 +149,7 @@ async def get_current_user(
 
     # IMPORTANT:
     # rows_as_dicts is async, so it must use await.
-    users = await rows_as_dicts(result)
+    users = rows_as_dicts(result)
 
     if not users:
         raise error
@@ -176,13 +176,31 @@ async def require_admin(
     Allow administrator only.
     """
 
-    if user.get("role") != "admin":
+    role = str(
+        user.get("role", "")
+    ).strip().lower()
+
+    if role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator access required",
         )
 
     return user
+
+
+# =========================================================
+# GET CURRENT ADMIN
+# =========================================================
+
+async def get_current_admin(
+    user=Depends(get_current_user),
+):
+    """
+    Allow only admin users to access admin project routes.
+    """
+
+    return await require_admin(user)
 
 
 # =========================================================
@@ -196,13 +214,15 @@ async def require_admin_or_editor(
     Allow administrator and editor.
     """
 
-    if user.get("role") not in (
-        "admin",
-        "editor",
-    ):
+    role = str(
+        user.get("role", "")
+    ).strip().lower()
+
+    if role not in ("admin", "editor"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied",
         )
 
     return user
+

@@ -34,7 +34,7 @@ async def login(data: LoginInput):
     )
 
     # IMPORTANT: rows_as_dicts is async
-    users = await rows_as_dicts(result)
+    users = rows_as_dicts(result)
 
     if not users:
         raise HTTPException(
@@ -105,7 +105,7 @@ async def create_user(
         [data.email.lower()],
     )
 
-    existing_users = await rows_as_dicts(existing)
+    existing_users = rows_as_dicts(existing)
 
     if existing_users:
         raise HTTPException(

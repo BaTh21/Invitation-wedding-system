@@ -64,7 +64,7 @@ MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
 # =========================================================
-# HELPERS
+# CLOUDINARY VALIDATION
 # =========================================================
 
 def _check_cloudinary_config():
@@ -79,7 +79,12 @@ def _check_cloudinary_config():
         )
 
 
+# =========================================================
+# PROJECT EXISTS
+# =========================================================
+
 async def _project_exists(project_id: int) -> bool:
+
     result = await execute(
         """
         SELECT id
@@ -87,15 +92,21 @@ async def _project_exists(project_id: int) -> bool:
         WHERE id = ?
         LIMIT 1
         """,
-        (project_id,),
+        [project_id],
     )
 
-    rows = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous.
+    rows = rows_as_dicts(result)
 
     return bool(rows)
 
 
+# =========================================================
+# GET PUBLIC PROJECT
+# =========================================================
+
 async def _get_public_project(project_id: int):
+
     result = await execute(
         """
         SELECT id, status
@@ -103,10 +114,11 @@ async def _get_public_project(project_id: int):
         WHERE id = ?
         LIMIT 1
         """,
-        (project_id,),
+        [project_id],
     )
 
-    rows = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous.
+    rows = rows_as_dicts(result)
 
     if not rows:
         raise HTTPException(
@@ -129,10 +141,15 @@ async def _get_public_project(project_id: int):
     return project
 
 
+# =========================================================
+# GET SINGLE PROJECT IMAGE
+# =========================================================
+
 async def _get_project_image(
     project_id: int,
     public_id: str,
 ):
+
     result = await execute(
         """
         SELECT
@@ -147,15 +164,21 @@ async def _get_project_image(
           AND public_id = ?
         LIMIT 1
         """,
-        (project_id, public_id),
+        [project_id, public_id],
     )
 
-    rows = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous.
+    rows = rows_as_dicts(result)
 
     return rows[0] if rows else None
 
 
+# =========================================================
+# GET ALL PROJECT IMAGES
+# =========================================================
+
 async def _get_all_project_images(project_id: int):
+
     result = await execute(
         """
         SELECT
@@ -167,20 +190,25 @@ async def _get_all_project_images(project_id: int):
             created_at
         FROM project_images
         WHERE wedding_id = ?
-        ORDER BY sort_order ASC, created_at ASC
+        ORDER BY
+            sort_order ASC,
+            created_at ASC,
+            public_id ASC
         """,
-        (project_id,),
+        [project_id],
     )
 
-    rows = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous.
+    rows = rows_as_dicts(result)
 
     return rows
 
 
+# =========================================================
+# NORMALIZE SINGLE IMAGE
+# =========================================================
+
 def _normalize_image(image: dict) -> dict:
-    """
-    Return consistent image fields for frontend components.
-    """
 
     image_url = (
         image.get("image_url")
@@ -194,7 +222,7 @@ def _normalize_image(image: dict) -> dict:
         **image,
         "public_id": image.get("public_id"),
         "wedding_id": image.get("wedding_id"),
-        "category": IMAGE_CATEGORY,
+        "category": image.get("category") or IMAGE_CATEGORY,
         "image_url": image_url,
         "url": image_url,
         "secure_url": image_url,
@@ -203,14 +231,21 @@ def _normalize_image(image: dict) -> dict:
     }
 
 
+# =========================================================
+# NORMALIZE IMAGE LIST
+# =========================================================
+
 def _normalize_images(images: list) -> list:
+
     return [
         _normalize_image(image)
         for image in images
-        if image.get("image_url")
-        or image.get("secure_url")
-        or image.get("url")
-        or image.get("src")
+        if (
+            image.get("image_url")
+            or image.get("secure_url")
+            or image.get("url")
+            or image.get("src")
+        )
     ]
 
 
@@ -225,19 +260,19 @@ async def get_project_images(
     project_id: int,
     admin=Depends(require_admin),
 ):
+
     if not await _project_exists(project_id):
         raise HTTPException(
             status_code=404,
             detail="Wedding project not found.",
         )
 
-    images = await _get_all_project_images(project_id)
+    images = await _get_all_project_images(
+        project_id
+    )
 
-    normalized_images = _normalize_images(images)
-
-    print(
-        f"[PROJECT IMAGES] Admin requested project "
-        f"{project_id}: {len(normalized_images)} image(s)"
+    normalized_images = _normalize_images(
+        images
     )
 
     return {
@@ -253,23 +288,25 @@ async def get_project_images(
 #
 # GET /api/projects/{project_id}/public-images
 #
-# No Admin Token required.
+# No Admin Token Required.
 # Only published projects are visible.
 # =========================================================
 
 @router.get("/{project_id}/public-images")
-async def get_public_project_images(project_id: int):
-    project = await _get_public_project(project_id)
+async def get_public_project_images(
+    project_id: int,
+):
 
-    images = await _get_all_project_images(project_id)
+    project = await _get_public_project(
+        project_id
+    )
 
-    normalized_images = _normalize_images(images)
+    images = await _get_all_project_images(
+        project_id
+    )
 
-    print(
-        f"[PUBLIC PROJECT IMAGES] "
-        f"Project ID: {project_id} | "
-        f"Status: {project.get('status')} | "
-        f"Images: {len(normalized_images)}"
+    normalized_images = _normalize_images(
+        images
     )
 
     return {
@@ -300,6 +337,7 @@ async def upload_project_image(
     file: UploadFile = File(...),
     admin=Depends(require_admin),
 ):
+
     _check_cloudinary_config()
 
     if not await _project_exists(project_id):
@@ -321,8 +359,14 @@ async def upload_project_image(
     uploaded = None
 
     try:
-        # Read only up to the maximum allowed size + 1 byte.
-        content = await file.read(MAX_FILE_SIZE + 1)
+
+        # -------------------------------------------------
+        # READ FILE
+        # -------------------------------------------------
+
+        content = await file.read(
+            MAX_FILE_SIZE + 1
+        )
 
         if not content:
             raise HTTPException(
@@ -343,7 +387,10 @@ async def upload_project_image(
         uploaded = await asyncio.to_thread(
             cloudinary.uploader.upload,
             content,
-            folder=f"khmer-wedding/projects/{project_id}/gallery",
+            folder=(
+                f"khmer-wedding/projects/"
+                f"{project_id}/gallery"
+            ),
             resource_type="image",
         )
 
@@ -355,35 +402,34 @@ async def upload_project_image(
                 "Cloudinary did not return public_id or secure_url."
             )
 
-        print(
-            f"[CLOUDINARY UPLOAD] "
-            f"Project: {project_id} | "
-            f"Public ID: {public_id}"
-        )
-
         # -------------------------------------------------
         # GET NEXT SORT ORDER
         # -------------------------------------------------
 
         result = await execute(
             """
-            SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order
+            SELECT
+                COALESCE(MAX(sort_order), -1) + 1
+                AS next_order
             FROM project_images
             WHERE wedding_id = ?
             """,
-            (project_id,),
+            [project_id],
         )
 
-        order_rows = await rows_as_dicts(result)
+        # rows_as_dicts is synchronous.
+        order_rows = rows_as_dicts(result)
 
         sort_order = (
-            int(order_rows[0].get("next_order", 0))
+            int(
+                order_rows[0].get("next_order") or 0
+            )
             if order_rows
             else 0
         )
 
         # -------------------------------------------------
-        # SAVE IMAGE TO TURSO DATABASE
+        # SAVE IMAGE TO TURSO
         # -------------------------------------------------
 
         await execute(
@@ -397,13 +443,13 @@ async def upload_project_image(
             )
             VALUES (?, ?, ?, ?, ?)
             """,
-            (
+            [
                 public_id,
                 project_id,
                 IMAGE_CATEGORY,
                 image_url,
                 sort_order,
-            ),
+            ],
         )
 
         # -------------------------------------------------
@@ -421,12 +467,8 @@ async def upload_project_image(
                 "but was not found in project_images database."
             )
 
-        normalized_image = _normalize_image(saved_image)
-
-        print(
-            f"[PROJECT IMAGE SAVED] "
-            f"Project: {project_id} | "
-            f"Total image order: {sort_order}"
+        normalized_image = _normalize_image(
+            saved_image
         )
 
         return {
@@ -441,37 +483,33 @@ async def upload_project_image(
 
     except Exception as exc:
 
-        # Remove Cloudinary image if database saving failed.
+        # -------------------------------------------------
+        # CLEANUP CLOUDINARY IF DATABASE SAVE FAILED
+        # -------------------------------------------------
+
         if uploaded and uploaded.get("public_id"):
+
             try:
+
                 await asyncio.to_thread(
                     cloudinary.uploader.destroy,
                     uploaded["public_id"],
                     resource_type="image",
                 )
 
-                print(
-                    "[CLOUDINARY CLEANUP] "
-                    "Removed image after failed database save."
-                )
-
-            except Exception as cleanup_error:
-                print(
-                    "[CLOUDINARY CLEANUP ERROR]",
-                    repr(cleanup_error),
-                )
-
-        print(
-            "[UPLOAD PROJECT IMAGE ERROR]",
-            repr(exc),
-        )
+            except Exception:
+                pass
 
         raise HTTPException(
             status_code=500,
-            detail="Failed to upload project image. Check backend logs.",
-        )
+            detail=(
+                "Failed to upload project image. "
+                "Please check Cloudinary and database configuration."
+            ),
+        ) from exc
 
     finally:
+
         await file.close()
 
 
@@ -481,12 +519,15 @@ async def upload_project_image(
 # DELETE /api/projects/{project_id}/images/{public_id}
 # =========================================================
 
-@router.delete("/{project_id}/images/{public_id:path}")
+@router.delete(
+    "/{project_id}/images/{public_id:path}"
+)
 async def delete_project_image(
     project_id: int,
     public_id: str,
     admin=Depends(require_admin),
 ):
+
     _check_cloudinary_config()
 
     if not await _project_exists(project_id):
@@ -507,6 +548,11 @@ async def delete_project_image(
         )
 
     try:
+
+        # -------------------------------------------------
+        # DELETE FROM CLOUDINARY
+        # -------------------------------------------------
+
         cloud_result = await asyncio.to_thread(
             cloudinary.uploader.destroy,
             public_id,
@@ -521,19 +567,17 @@ async def delete_project_image(
                 "Cloudinary could not delete the image."
             )
 
+        # -------------------------------------------------
+        # DELETE FROM TURSO
+        # -------------------------------------------------
+
         await execute(
             """
             DELETE FROM project_images
             WHERE wedding_id = ?
               AND public_id = ?
             """,
-            (project_id, public_id),
-        )
-
-        print(
-            f"[PROJECT IMAGE DELETED] "
-            f"Project: {project_id} | "
-            f"Public ID: {public_id}"
+            [project_id, public_id],
         )
 
         return {
@@ -544,15 +588,11 @@ async def delete_project_image(
         }
 
     except Exception as exc:
-        print(
-            "[DELETE PROJECT IMAGE ERROR]",
-            repr(exc),
-        )
 
         raise HTTPException(
             status_code=500,
             detail="Failed to delete project image.",
-        )
+        ) from exc
 
 
 # =========================================================
@@ -561,13 +601,16 @@ async def delete_project_image(
 # PUT /api/projects/{project_id}/images/order
 # =========================================================
 
-@router.put("/{project_id}/images/order")
+@router.put(
+    "/{project_id}/images/order"
+)
 async def update_project_image_order(
     project_id: int,
     public_id: str = Form(...),
     sort_order: int = Form(...),
     admin=Depends(require_admin),
 ):
+
     if not await _project_exists(project_id):
         raise HTTPException(
             status_code=404,
@@ -598,14 +641,11 @@ async def update_project_image_order(
         WHERE wedding_id = ?
           AND public_id = ?
         """,
-        (sort_order, project_id, public_id),
-    )
-
-    print(
-        f"[PROJECT IMAGE ORDER UPDATED] "
-        f"Project: {project_id} | "
-        f"Public ID: {public_id} | "
-        f"Order: {sort_order}"
+        [
+            sort_order,
+            project_id,
+            public_id,
+        ],
     )
 
     return {

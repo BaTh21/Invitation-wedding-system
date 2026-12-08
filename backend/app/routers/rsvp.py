@@ -46,7 +46,8 @@ async def check_wedding_project(wedding_id: int):
         [wedding_id],
     )
 
-    projects = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous: DO NOT use await
+    projects = rows_as_dicts(result)
 
     if not projects:
         raise HTTPException(
@@ -67,7 +68,7 @@ async def check_published_project(wedding_id: int):
 
     if str(
         project.get("status") or ""
-    ).lower() != "published":
+    ).strip().lower() != "published":
 
         raise HTTPException(
             status_code=404,
@@ -100,7 +101,8 @@ async def check_published_project_by_slug(
         [wedding_slug],
     )
 
-    projects = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous: DO NOT use await
+    projects = rows_as_dicts(result)
 
     if not projects:
         raise HTTPException(
@@ -112,7 +114,7 @@ async def check_published_project_by_slug(
 
     if str(
         project.get("status") or ""
-    ).lower() != "published":
+    ).strip().lower() != "published":
 
         raise HTTPException(
             status_code=404,
@@ -198,8 +200,7 @@ async def save_guest_rsvp(
     """
     Create or update RSVP for one invitation.
 
-    Every invitation can have only one latest RSVP record
-    in this workflow.
+    Each invitation has one latest RSVP record.
     """
 
     guest_id = invitation["id"]
@@ -211,7 +212,7 @@ async def save_guest_rsvp(
     phone = invitation.get("phone")
 
     message = (
-        message.strip()
+        str(message).strip()
         if message
         else ""
     )
@@ -235,7 +236,8 @@ async def save_guest_rsvp(
         ],
     )
 
-    existing_rsvps = await rows_as_dicts(
+    # rows_as_dicts is synchronous
+    existing_rsvps = rows_as_dicts(
         existing_result
     )
 
@@ -384,7 +386,8 @@ async def submit_public_token_rsvp(
         ],
     )
 
-    invitations = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous
+    invitations = rows_as_dicts(result)
 
     if not invitations:
 
@@ -399,9 +402,17 @@ async def submit_public_token_rsvp(
     # 3. VALIDATE GUEST COUNT
     # -----------------------------------------------------
 
-    max_guests = int(
-        invitation.get("max_guests") or 1
-    )
+    try:
+        max_guests = int(
+            invitation.get("max_guests") or 1
+        )
+
+    except (TypeError, ValueError):
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid invitation guest limit",
+        )
 
     attendance, guests_count = validate_rsvp_data(
         attendance=data.attendance,
@@ -426,7 +437,10 @@ async def submit_public_token_rsvp(
 # LEGACY PUBLIC RSVP - INVITATION CODE
 # =========================================================
 
-@router.post("", status_code=200)
+@router.post(
+    "",
+    status_code=200,
+)
 async def submit_rsvp(
     data: RSVPInput,
     wedding_id: int = Query(
@@ -486,7 +500,8 @@ async def submit_rsvp(
         ],
     )
 
-    invitations = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous
+    invitations = rows_as_dicts(result)
 
     if not invitations:
 
@@ -501,9 +516,17 @@ async def submit_rsvp(
     # 3. VALIDATE RSVP
     # -----------------------------------------------------
 
-    max_guests = int(
-        invitation.get("max_guests") or 1
-    )
+    try:
+        max_guests = int(
+            invitation.get("max_guests") or 1
+        )
+
+    except (TypeError, ValueError):
+
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid invitation guest limit",
+        )
 
     attendance, guests_count = validate_rsvp_data(
         attendance=data.attendance,
@@ -558,7 +581,8 @@ async def list_rsvps(
         [wedding_id],
     )
 
-    return await rows_as_dicts(result)
+    # rows_as_dicts is synchronous
+    return rows_as_dicts(result)
 
 
 # =========================================================
@@ -631,7 +655,8 @@ async def rsvp_stats(
         [wedding_id],
     )
 
-    stats = await rows_as_dicts(result)
+    # rows_as_dicts is synchronous
+    stats = rows_as_dicts(result)
 
     if not stats:
 

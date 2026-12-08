@@ -77,7 +77,7 @@ async def lifespan(app: FastAPI):
             [admin_email],
         )
 
-        existing_admin = await rows_as_dicts(result)
+        existing_admin = rows_as_dicts(result)
 
         # -------------------------------------------------
         # 4. Create Default Admin If Missing

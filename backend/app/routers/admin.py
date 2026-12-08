@@ -6,13 +6,13 @@ from app.security import get_current_user
 
 router = APIRouter(
     prefix="/admin",
-    tags=["Admin"]
+    tags=["Admin"],
 )
 
 
 @router.get("/stats")
 async def stats(
-    current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     # Total wedding projects
     projects_result = await execute(
@@ -34,7 +34,7 @@ async def stats(
         """
         SELECT COUNT(*) AS total
         FROM rsvps
-        WHERE status = 'yes' OR attendance = 'yes'
+        WHERE attendance = 'yes'
         """
     )
 
@@ -43,17 +43,17 @@ async def stats(
         "SELECT COUNT(*) AS total FROM gallery"
     )
 
-    # Convert database results
-    projects = await rows_as_dicts(projects_result)
-    guests = await rows_as_dicts(guests_result)
-    events = await rows_as_dicts(events_result)
-    rsvps = await rows_as_dicts(rsvps_result)
-    gallery = await rows_as_dicts(gallery_result)
+    # rows_as_dicts is synchronous: do not use await
+    projects = rows_as_dicts(projects_result)
+    guests = rows_as_dicts(guests_result)
+    events = rows_as_dicts(events_result)
+    rsvps = rows_as_dicts(rsvps_result)
+    gallery = rows_as_dicts(gallery_result)
 
     return {
         "total_projects": projects[0]["total"] if projects else 0,
         "total_guests": guests[0]["total"] if guests else 0,
         "total_events": events[0]["total"] if events else 0,
         "confirmed_rsvps": rsvps[0]["total"] if rsvps else 0,
-        "total_gallery": gallery[0]["total"] if gallery else 0
+        "total_gallery": gallery[0]["total"] if gallery else 0,
     }
