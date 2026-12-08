@@ -1,4 +1,4 @@
-from datetime import date, time
+
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import (
@@ -13,10 +13,6 @@ from pydantic import (
 # =========================================================
 # AUTHENTICATION SCHEMAS
 # =========================================================
-
-from pydantic import Field, field_validator
-from typing import Literal
-
 
 class LoginInput(BaseModel):
     email: str = Field(..., min_length=3, max_length=255)
@@ -43,6 +39,7 @@ class UserCreate(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.strip().lower()
+
 
 # =========================================================
 # BASE SCHEMA
@@ -117,11 +114,13 @@ class WeddingSettingsInput(AppSchema):
     flower_animation: Optional[bool] = None
     flower_enabled: Optional[bool] = None
     flower_color: Optional[str] = None
+
     flower_density: Optional[int] = Field(
         default=None,
         ge=0,
         le=500,
     )
+
     flower_count: Optional[int] = Field(
         default=None,
         ge=0,
@@ -179,7 +178,6 @@ class EventInput(AppSchema):
 
 class WeddingProjectCreate(AppSchema):
     name: str
-
     slug: Optional[str] = None
 
     groom_name: Optional[str] = None
@@ -224,6 +222,7 @@ class WeddingProjectUpdate(AppSchema):
 
 class WeddingProjectResponse(AppSchema):
     id: int
+
     name: Optional[str] = None
     slug: Optional[str] = None
 
@@ -248,7 +247,7 @@ class WeddingProjectResponse(AppSchema):
 # =========================================================
 
 class GuestInput(AppSchema):
-    name: str
+    name: str = Field(..., min_length=1, max_length=255)
 
     phone: Optional[str] = None
     email: Optional[str] = None
@@ -258,6 +257,7 @@ class GuestInput(AppSchema):
 
     invitation_type: Literal[
         "individual",
+        "couple",
         "family",
     ] = "individual"
 
@@ -270,7 +270,7 @@ class GuestInput(AppSchema):
     invitation_title: Optional[str] = None
 
     @model_validator(mode="after")
-    def validate_individual_guest(self):
+    def validate_invitation_guest_count(self):
         if (
             self.invitation_type == "individual"
             and self.max_guests != 1
@@ -279,11 +279,23 @@ class GuestInput(AppSchema):
                 "Individual invitation must allow exactly 1 guest"
             )
 
+        if (
+            self.invitation_type == "couple"
+            and self.max_guests != 2
+        ):
+            raise ValueError(
+                "Couple invitation must allow exactly 2 guests"
+            )
+
         return self
 
 
 class GuestUpdate(AppSchema):
-    name: Optional[str] = None
+    name: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=255,
+    )
 
     phone: Optional[str] = None
     email: Optional[str] = None
@@ -292,7 +304,11 @@ class GuestUpdate(AppSchema):
     invitation_code: Optional[str] = None
 
     invitation_type: Optional[
-        Literal["individual", "family"]
+        Literal[
+            "individual",
+            "couple",
+            "family",
+        ]
     ] = None
 
     max_guests: Optional[int] = Field(
@@ -303,12 +319,35 @@ class GuestUpdate(AppSchema):
 
     invitation_title: Optional[str] = None
 
+    @model_validator(mode="after")
+    def validate_updated_invitation(self):
+        if (
+            self.invitation_type == "individual"
+            and self.max_guests is not None
+            and self.max_guests != 1
+        ):
+            raise ValueError(
+                "Individual invitation must allow exactly 1 guest"
+            )
+
+        if (
+            self.invitation_type == "couple"
+            and self.max_guests is not None
+            and self.max_guests != 2
+        ):
+            raise ValueError(
+                "Couple invitation must allow exactly 2 guests"
+            )
+
+        return self
+
 
 class GuestResponse(AppSchema):
     id: int
     wedding_id: int
 
     name: str
+
     phone: Optional[str] = None
     email: Optional[str] = None
 
@@ -320,29 +359,13 @@ class GuestResponse(AppSchema):
     max_guests: Optional[int] = 1
     invitation_title: Optional[str] = None
 
+    invitation_url: Optional[str] = None
+    created_at: Optional[str] = None
+
 
 # =========================================================
 # RSVP
 # =========================================================
-
-class RSVPInput(AppSchema):
-    guest_name: str
-
-    phone: Optional[str] = None
-
-    attendance: Literal[
-        "yes",
-        "no",
-    ]
-
-    guests_count: int = Field(
-        default=1,
-        ge=1,
-        le=1000,
-    )
-
-    message: Optional[str] = None
-
 
 class RSVPResponse(AppSchema):
     id: int
@@ -357,10 +380,6 @@ class RSVPResponse(AppSchema):
     message: Optional[str] = None
 
 
-# =========================================================
-# RSVP SCHEMAS
-# =========================================================
-
 class RSVPInput(AppSchema):
     invitation_code: str = Field(
         ...,
@@ -368,7 +387,11 @@ class RSVPInput(AppSchema):
         max_length=100,
     )
 
-    attendance: Literal["yes", "no", "maybe"]
+    attendance: Literal[
+        "yes",
+        "no",
+        "maybe",
+    ]
 
     guests_count: int = Field(
         default=1,
@@ -387,7 +410,11 @@ class RSVPInput(AppSchema):
 
 
 class PublicRSVPInput(AppSchema):
-    attendance: Literal["yes", "no", "maybe"]
+    attendance: Literal[
+        "yes",
+        "no",
+        "maybe",
+    ]
 
     guests_count: int = Field(
         default=1,
@@ -399,7 +426,6 @@ class PublicRSVPInput(AppSchema):
         default="",
         max_length=2000,
     )
-
 
 
 # =========================================================

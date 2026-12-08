@@ -25,6 +25,7 @@ import {
   IconButton,
   InputAdornment,
   InputLabel,
+  LinearProgress,
   MenuItem,
   Paper,
   Select,
@@ -54,6 +55,9 @@ import {
   Refresh,
   Search,
   QrCode2,
+  Favorite,
+  FamilyRestroom,
+  People,
 } from "@mui/icons-material";
 
 import { QRCodeCanvas } from "qrcode.react";
@@ -80,7 +84,11 @@ const COLORS = {
   muted: "#82717A",
   border: "#E8D9C5",
   cream: "#FFFDF8",
+  green: "#496C52",
+  red: "#B3261E",
 };
+
+const MAX_PROJECT_GUESTS = 1000;
 
 // ======================================================
 // INITIAL FORM
@@ -88,8 +96,6 @@ const COLORS = {
 
 const INITIAL_FORM = {
   name: "",
-  phone: "",
-  email: "",
   group_name: "",
   invitation_type: "individual",
   max_guests: 1,
@@ -136,6 +142,67 @@ function getGuestInitial(name) {
   return name?.trim()?.charAt(0)?.toUpperCase() || "?";
 }
 
+function getInvitationTypeLabel(type) {
+  switch (type) {
+    case "individual":
+      return "Individual";
+
+    case "couple":
+      return "Couple";
+
+    case "family":
+      return "Family";
+
+    default:
+      return "Individual";
+  }
+}
+
+function getInvitationTypeKhmer(type) {
+  switch (type) {
+    case "individual":
+      return "ភ្ញៀវម្នាក់";
+
+    case "couple":
+      return "គូស្វាមីភរិយា";
+
+    case "family":
+      return "គ្រួសារ";
+
+    default:
+      return "ភ្ញៀវម្នាក់";
+  }
+}
+
+function getInvitationIcon(type) {
+  switch (type) {
+    case "couple":
+      return <Favorite />;
+
+    case "family":
+      return <FamilyRestroom />;
+
+    default:
+      return <Person />;
+  }
+}
+
+function getFixedGuestCount(type) {
+  if (type === "individual") return 1;
+  if (type === "couple") return 2;
+  return null;
+}
+
+function getGuestCapacity(guest) {
+  const fixed = getFixedGuestCount(
+    guest.invitation_type
+  );
+
+  if (fixed !== null) return fixed;
+
+  return Number(guest.max_guests || 1);
+}
+
 // ======================================================
 // MAIN COMPONENT
 // ======================================================
@@ -166,13 +233,26 @@ export default function GuestManagement({
 
   const [guests, setGuests] = useState([]);
   const [weddingSlug, setWeddingSlug] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const [search, setSearch] = useState("");
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingGuest, setEditingGuest] = useState(null);
   const [selectedGuest, setSelectedGuest] = useState(null);
+
   const [form, setForm] = useState(INITIAL_FORM);
+
+  const [totalCapacity, setTotalCapacity] = useState(0);
+  const [maximumCapacity, setMaximumCapacity] = useState(
+    MAX_PROJECT_GUESTS
+  );
+
+  const [remainingCapacity, setRemainingCapacity] = useState(
+    MAX_PROJECT_GUESTS
+  );
 
   const [snackbar, setSnackbar] = useState({
     open: false,
@@ -190,9 +270,46 @@ export default function GuestManagement({
     (message, severity = "success") => {
       setSnackbar({
         open: true,
-        message,
+        message:
+          typeof message === "string"
+            ? message
+            : message?.message || "មានបញ្ហាក្នុងប្រតិបត្តិការ",
         severity,
       });
+    },
+    []
+  );
+
+  // ----------------------------------------------------
+  // UPDATE CAPACITY FROM API
+  // ----------------------------------------------------
+
+  const updateCapacityFromResponse = useCallback(
+    (data, guestList = []) => {
+      const calculatedTotal = guestList.reduce(
+        (sum, guest) => sum + getGuestCapacity(guest),
+        0
+      );
+
+      const maximum = Number(
+        data?.maximum_guests || MAX_PROJECT_GUESTS
+      );
+
+      const total = Number.isFinite(
+        Number(data?.total_guests)
+      )
+        ? Number(data.total_guests)
+        : calculatedTotal;
+
+      const remaining = Number.isFinite(
+        Number(data?.remaining_guests)
+      )
+        ? Number(data.remaining_guests)
+        : Math.max(0, maximum - total);
+
+      setMaximumCapacity(maximum);
+      setTotalCapacity(total);
+      setRemainingCapacity(remaining);
     },
     []
   );
@@ -227,6 +344,8 @@ export default function GuestManagement({
       if (data?.wedding_slug) {
         setWeddingSlug(data.wedding_slug);
       }
+
+      updateCapacityFromResponse(data, guestList);
     } catch (error) {
       console.error("Load guests error:", error);
 
@@ -238,7 +357,11 @@ export default function GuestManagement({
     } finally {
       setLoading(false);
     }
-  }, [weddingId, showMessage]);
+  }, [
+    weddingId,
+    showMessage,
+    updateCapacityFromResponse,
+  ]);
 
   useEffect(() => {
     loadGuests();
@@ -256,9 +379,10 @@ export default function GuestManagement({
     return guests.filter((guest) => {
       return (
         guest.name?.toLowerCase().includes(keyword) ||
-        guest.phone?.toLowerCase().includes(keyword) ||
-        guest.email?.toLowerCase().includes(keyword) ||
-        guest.group_name?.toLowerCase().includes(keyword)
+        guest.group_name?.toLowerCase().includes(keyword) ||
+        getInvitationTypeLabel(
+          guest.invitation_type
+        ).toLowerCase().includes(keyword)
       );
     });
   }, [guests, search]);
@@ -267,23 +391,60 @@ export default function GuestManagement({
   // SUMMARY
   // ----------------------------------------------------
 
-  const totalGuests = guests.length;
+  const totalInvitations = guests.length;
 
   const individualCount = guests.filter(
     (guest) => guest.invitation_type === "individual"
+  ).length;
+
+  const coupleCount = guests.filter(
+    (guest) => guest.invitation_type === "couple"
   ).length;
 
   const familyCount = guests.filter(
     (guest) => guest.invitation_type === "family"
   ).length;
 
+  const individualPeople = guests
+    .filter((guest) => guest.invitation_type === "individual")
+    .reduce((sum, guest) => sum + getGuestCapacity(guest), 0);
+
+  const couplePeople = guests
+    .filter((guest) => guest.invitation_type === "couple")
+    .reduce((sum, guest) => sum + getGuestCapacity(guest), 0);
+
+  const familyPeople = guests
+    .filter((guest) => guest.invitation_type === "family")
+    .reduce((sum, guest) => sum + getGuestCapacity(guest), 0);
+
+  const capacityPercentage =
+    maximumCapacity > 0
+      ? Math.min(
+          100,
+          (totalCapacity / maximumCapacity) * 100
+        )
+      : 0;
+
   // ----------------------------------------------------
   // OPEN ADD FORM
   // ----------------------------------------------------
 
   const handleOpenAdd = () => {
+    if (remainingCapacity <= 0) {
+      showMessage(
+        "Wedding Project នេះបានប្រើប្រាស់ចំនួនភ្ញៀវអតិបរមា 1,000 នាក់ហើយ",
+        "warning"
+      );
+      return;
+    }
+
     setEditingGuest(null);
-    setForm({ ...INITIAL_FORM });
+
+    setForm({
+      ...INITIAL_FORM,
+      max_guests: 1,
+    });
+
     setFormOpen(true);
   };
 
@@ -296,8 +457,6 @@ export default function GuestManagement({
 
     setForm({
       name: guest.name || "",
-      phone: guest.phone || "",
-      email: guest.email || "",
       group_name: guest.group_name || "",
       invitation_type: guest.invitation_type || "individual",
       max_guests: guest.max_guests || 1,
@@ -332,11 +491,16 @@ export default function GuestManagement({
         [name]: value,
       };
 
-      if (
-        name === "invitation_type" &&
-        value === "individual"
-      ) {
-        next.max_guests = 1;
+      if (name === "invitation_type") {
+        const fixed = getFixedGuestCount(value);
+
+        if (fixed !== null) {
+          next.max_guests = fixed;
+        } else if (
+          previous.invitation_type !== "family"
+        ) {
+          next.max_guests = 3;
+        }
       }
 
       return next;
@@ -366,15 +530,19 @@ export default function GuestManagement({
       return;
     }
 
+    const fixed = getFixedGuestCount(
+      form.invitation_type
+    );
+
     const maxGuests =
-      form.invitation_type === "individual"
-        ? 1
+      fixed !== null
+        ? fixed
         : Number(form.max_guests);
 
     if (
       !Number.isInteger(maxGuests) ||
       maxGuests < 1 ||
-      maxGuests > 1000
+      maxGuests > MAX_PROJECT_GUESTS
     ) {
       showMessage(
         "ចំនួនភ្ញៀវត្រូវតែចាប់ពី 1 ដល់ 1000",
@@ -383,14 +551,30 @@ export default function GuestManagement({
       return;
     }
 
+    // Check capacity locally before sending request.
+    // Backend also validates capacity.
+    const oldCapacity = editingGuest
+      ? getGuestCapacity(editingGuest)
+      : 0;
+
+    const availableForThisGuest =
+      remainingCapacity + oldCapacity;
+
+    if (maxGuests > availableForThisGuest) {
+      showMessage(
+        `ចំនួនភ្ញៀវលើសចំនួននៅសល់។ អាចបន្ថែមបានត្រឹម ${availableForThisGuest} នាក់`,
+        "warning"
+      );
+      return;
+    }
+
     const payload = {
       name: form.name.trim(),
-      phone: form.phone.trim() || null,
-      email: form.email.trim() || null,
       group_name: form.group_name.trim() || null,
       invitation_type: form.invitation_type,
       max_guests: maxGuests,
-      invitation_title: form.invitation_title.trim() || null,
+      invitation_title:
+        form.invitation_title.trim() || null,
     };
 
     try {
@@ -419,13 +603,14 @@ export default function GuestManagement({
           }
         );
 
-        const createdGuest = response.data?.guest;
+        const createdGuest =
+          response.data?.guest || response.data;
 
         if (response.data?.project?.slug) {
           setWeddingSlug(response.data.project.slug);
         }
 
-        if (createdGuest) {
+        if (createdGuest?.id) {
           setSelectedGuest(createdGuest);
         }
 
@@ -442,11 +627,18 @@ export default function GuestManagement({
     } catch (error) {
       console.error("Save guest error:", error);
 
+      const detail = error.response?.data?.detail;
+
       showMessage(
-        error.response?.data?.detail ||
-          "មិនអាចរក្សាទុកព័ត៌មានភ្ញៀវបានទេ",
+        typeof detail === "string"
+          ? detail
+          : detail?.message ||
+              "មិនអាចរក្សាទុកព័ត៌មានភ្ញៀវបានទេ",
         "error"
       );
+
+      // Refresh server capacity after rejected request.
+      await loadGuests();
     } finally {
       setSaving(false);
     }
@@ -470,17 +662,13 @@ export default function GuestManagement({
         },
       });
 
-      setGuests((previous) =>
-        previous.filter(
-          (item) => item.id !== guest.id
-        )
-      );
-
       if (selectedGuest?.id === guest.id) {
         setSelectedGuest(null);
       }
 
       showMessage("លុបភ្ញៀវជោគជ័យ");
+
+      await loadGuests();
     } catch (error) {
       console.error("Delete guest error:", error);
 
@@ -612,9 +800,7 @@ export default function GuestManagement({
         background: "#FAF7F2",
       }}
     >
-      {/* ============================================= */}
       {/* HEADER */}
-      {/* ============================================= */}
 
       <Stack
         direction={{ xs: "column", sm: "row" }}
@@ -646,8 +832,6 @@ export default function GuestManagement({
           flexWrap="wrap"
           useFlexGap
         >
-          {/* BACK TO PROJECT */}
-
           <Button
             variant="outlined"
             startIcon={<ArrowBack />}
@@ -665,12 +849,11 @@ export default function GuestManagement({
             Back to Project
           </Button>
 
-          {/* REFRESH */}
-
           <Button
             variant="outlined"
             startIcon={<Refresh />}
             onClick={loadGuests}
+            disabled={loading}
             sx={{
               borderColor: COLORS.gold,
               color: COLORS.burgundy,
@@ -679,12 +862,11 @@ export default function GuestManagement({
             Refresh
           </Button>
 
-          {/* ADD GUEST */}
-
           <Button
             variant="contained"
             startIcon={<Add />}
             onClick={handleOpenAdd}
+            disabled={remainingCapacity <= 0}
             sx={{
               background: COLORS.burgundy,
               "&:hover": {
@@ -698,21 +880,128 @@ export default function GuestManagement({
         </Stack>
       </Stack>
 
-      {/* ============================================= */}
+      {/* PROJECT CAPACITY */}
+
+      <Card
+        elevation={0}
+        sx={{
+          mb: 3,
+          border: `1px solid ${COLORS.border}`,
+          borderRadius: 3,
+          background: COLORS.cream,
+        }}
+      >
+        <CardContent sx={{ p: 3 }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            spacing={2}
+            mb={2}
+          >
+            <Box>
+              <Typography
+                variant="h6"
+                fontWeight={800}
+                color={COLORS.burgundy}
+              >
+                Wedding Project Guest Capacity
+              </Typography>
+
+              <Typography
+                variant="body2"
+                color="text.secondary"
+              >
+                សមត្ថភាពភ្ញៀវសរុបរបស់ Wedding Project
+              </Typography>
+            </Box>
+
+            <Chip
+              icon={<Groups />}
+              label={`${totalCapacity} / ${maximumCapacity} People`}
+              sx={{
+                alignSelf: {
+                  xs: "flex-start",
+                  sm: "center",
+                },
+                background: "#F5EBDD",
+                color: COLORS.burgundy,
+                fontWeight: 800,
+                fontSize: 14,
+                px: 1,
+              }}
+            />
+          </Stack>
+
+          <LinearProgress
+            variant="determinate"
+            value={capacityPercentage}
+            sx={{
+              height: 12,
+              borderRadius: 10,
+              background: "#EFE5D8",
+              "& .MuiLinearProgress-bar": {
+                borderRadius: 10,
+                background:
+                  capacityPercentage >= 90
+                    ? COLORS.red
+                    : COLORS.gold,
+              },
+            }}
+          />
+
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            flexWrap="wrap"
+            gap={1}
+            mt={1.5}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+            >
+              Used: {totalCapacity} people
+            </Typography>
+
+            <Typography
+              variant="caption"
+              fontWeight={800}
+              color={
+                remainingCapacity <= 0
+                  ? COLORS.red
+                  : COLORS.green
+              }
+            >
+              Remaining: {remainingCapacity} people
+            </Typography>
+          </Stack>
+
+          {remainingCapacity <= 0 && (
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              Wedding Project នេះបានឈានដល់ចំនួនភ្ញៀវអតិបរមា
+              ហើយ។ សូមកែប្រែ ឬលុប Invitation ដែលមានស្រាប់
+              មុននឹងបន្ថែមថ្មី។
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
       {/* SUMMARY CARDS */}
-      {/* ============================================= */}
 
       <Box
         sx={{
           display: "grid",
           gridTemplateColumns: {
             xs: "1fr",
-            sm: "repeat(3, 1fr)",
+            sm: "repeat(2, 1fr)",
+            lg: "repeat(4, 1fr)",
           },
           gap: 2,
           mb: 3,
         }}
       >
+        {/* TOTAL INVITATIONS */}
+
         <Card
           elevation={0}
           sx={{
@@ -722,11 +1011,7 @@ export default function GuestManagement({
           }}
         >
           <CardContent>
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={2}
-            >
+            <Stack direction="row" spacing={2} alignItems="center">
               <Avatar
                 sx={{
                   background: COLORS.burgundy,
@@ -738,11 +1023,8 @@ export default function GuestManagement({
               </Avatar>
 
               <Box>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                >
-                  Total Guests
+                <Typography variant="body2" color="text.secondary">
+                  Total Invitations
                 </Typography>
 
                 <Typography
@@ -750,12 +1032,14 @@ export default function GuestManagement({
                   fontWeight={800}
                   color={COLORS.burgundy}
                 >
-                  {totalGuests}
+                  {totalInvitations}
                 </Typography>
               </Box>
             </Stack>
           </CardContent>
         </Card>
+
+        {/* INDIVIDUAL */}
 
         <Card
           elevation={0}
@@ -766,11 +1050,7 @@ export default function GuestManagement({
           }}
         >
           <CardContent>
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={2}
-            >
+            <Stack direction="row" spacing={2} alignItems="center">
               <Avatar
                 sx={{
                   background: "#A87928",
@@ -782,10 +1062,7 @@ export default function GuestManagement({
               </Avatar>
 
               <Box>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                >
+                <Typography variant="body2" color="text.secondary">
                   Individual Invitations
                 </Typography>
 
@@ -796,10 +1073,16 @@ export default function GuestManagement({
                 >
                   {individualCount}
                 </Typography>
+
+                <Typography variant="caption" color="text.secondary">
+                  {individualPeople} people
+                </Typography>
               </Box>
             </Stack>
           </CardContent>
         </Card>
+
+        {/* COUPLE */}
 
         <Card
           elevation={0}
@@ -810,26 +1093,62 @@ export default function GuestManagement({
           }}
         >
           <CardContent>
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={2}
-            >
+            <Stack direction="row" spacing={2} alignItems="center">
               <Avatar
                 sx={{
-                  background: "#496C52",
+                  background: "#9B4962",
                   width: 48,
                   height: 48,
                 }}
               >
-                <Groups />
+                <Favorite />
               </Avatar>
 
               <Box>
+                <Typography variant="body2" color="text.secondary">
+                  Couple Invitations
+                </Typography>
+
                 <Typography
-                  variant="body2"
-                  color="text.secondary"
+                  variant="h4"
+                  fontWeight={800}
+                  color={COLORS.burgundy}
                 >
+                  {coupleCount}
+                </Typography>
+
+                <Typography variant="caption" color="text.secondary">
+                  {couplePeople} people
+                </Typography>
+              </Box>
+            </Stack>
+          </CardContent>
+        </Card>
+
+        {/* FAMILY */}
+
+        <Card
+          elevation={0}
+          sx={{
+            border: `1px solid ${COLORS.border}`,
+            borderRadius: 3,
+            background: COLORS.cream,
+          }}
+        >
+          <CardContent>
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Avatar
+                sx={{
+                  background: COLORS.green,
+                  width: 48,
+                  height: 48,
+                }}
+              >
+                <FamilyRestroom />
+              </Avatar>
+
+              <Box>
+                <Typography variant="body2" color="text.secondary">
                   Family Invitations
                 </Typography>
 
@@ -840,15 +1159,17 @@ export default function GuestManagement({
                 >
                   {familyCount}
                 </Typography>
+
+                <Typography variant="caption" color="text.secondary">
+                  {familyPeople} people
+                </Typography>
               </Box>
             </Stack>
           </CardContent>
         </Card>
       </Box>
 
-      {/* ============================================= */}
       {/* GUEST LIST */}
-      {/* ============================================= */}
 
       <Paper
         elevation={0}
@@ -888,17 +1209,15 @@ export default function GuestManagement({
               variant="caption"
               color="text.secondary"
             >
-              បញ្ជីភ្ញៀវក្នុង Wedding Project នេះ
+              បញ្ជី Invitation ក្នុង Wedding Project នេះ
             </Typography>
           </Box>
 
           <TextField
             size="small"
-            placeholder="ស្វែងរកឈ្មោះ លេខទូរស័ព្ទ..."
+            placeholder="ស្វែងរកឈ្មោះ ឬក្រុម..."
             value={search}
-            onChange={(event) =>
-              setSearch(event.target.value)
-            }
+            onChange={(event) => setSearch(event.target.value)}
             sx={{
               width: {
                 xs: "100%",
@@ -921,25 +1240,11 @@ export default function GuestManagement({
         <Divider sx={{ borderColor: COLORS.border }} />
 
         {loading ? (
-          <Box
-            sx={{
-              py: 8,
-              display: "flex",
-              justifyContent: "center",
-            }}
-          >
-            <CircularProgress
-              sx={{ color: COLORS.burgundy }}
-            />
+          <Box sx={{ py: 8, display: "flex", justifyContent: "center" }}>
+            <CircularProgress sx={{ color: COLORS.burgundy }} />
           </Box>
         ) : filteredGuests.length === 0 ? (
-          <Box
-            sx={{
-              py: 8,
-              px: 2,
-              textAlign: "center",
-            }}
-          >
+          <Box sx={{ py: 8, px: 2, textAlign: "center" }}>
             <Avatar
               sx={{
                 width: 64,
@@ -953,10 +1258,7 @@ export default function GuestManagement({
               <Groups fontSize="large" />
             </Avatar>
 
-            <Typography
-              fontWeight={700}
-              color={COLORS.burgundy}
-            >
+            <Typography fontWeight={700} color={COLORS.burgundy}>
               {search
                 ? "រកមិនឃើញភ្ញៀវទេ"
                 : "មិនទាន់មានភ្ញៀវនៅឡើយទេ"}
@@ -975,9 +1277,7 @@ export default function GuestManagement({
                 variant="contained"
                 startIcon={<Add />}
                 onClick={handleOpenAdd}
-                sx={{
-                  background: COLORS.burgundy,
-                }}
+                sx={{ background: COLORS.burgundy }}
               >
                 Add First Guest
               </Button>
@@ -987,17 +1287,9 @@ export default function GuestManagement({
           <TableContainer>
             <Table>
               <TableHead>
-                <TableRow
-                  sx={{
-                    background: "#F5EBDD",
-                  }}
-                >
+                <TableRow sx={{ background: "#F5EBDD" }}>
                   <TableCell sx={{ fontWeight: 800 }}>
                     Guest
-                  </TableCell>
-
-                  <TableCell sx={{ fontWeight: 800 }}>
-                    Phone
                   </TableCell>
 
                   <TableCell sx={{ fontWeight: 800 }}>
@@ -1012,10 +1304,7 @@ export default function GuestManagement({
                     Invitation
                   </TableCell>
 
-                  <TableCell
-                    align="right"
-                    sx={{ fontWeight: 800 }}
-                  >
+                  <TableCell align="right" sx={{ fontWeight: 800 }}>
                     Actions
                   </TableCell>
                 </TableRow>
@@ -1023,11 +1312,12 @@ export default function GuestManagement({
 
               <TableBody>
                 {filteredGuests.map((guest) => {
-                  const invitationUrl =
-                    getInvitationUrl(
-                      guest,
-                      weddingSlug
-                    );
+                  const invitationUrl = getInvitationUrl(
+                    guest,
+                    weddingSlug
+                  );
+
+                  const type = guest.invitation_type || "individual";
 
                   return (
                     <TableRow
@@ -1057,10 +1347,7 @@ export default function GuestManagement({
                           </Avatar>
 
                           <Box>
-                            <Typography
-                              fontWeight={700}
-                              color={COLORS.text}
-                            >
+                            <Typography fontWeight={700} color={COLORS.text}>
                               {guest.name}
                             </Typography>
 
@@ -1077,27 +1364,17 @@ export default function GuestManagement({
                       </TableCell>
 
                       <TableCell>
-                        {guest.phone || "-"}
-                      </TableCell>
-
-                      <TableCell>
                         <Chip
                           size="small"
-                          icon={
-                            guest.invitation_type === "family"
-                              ? <Groups />
-                              : <Person />
-                          }
-                          label={
-                            guest.invitation_type === "family"
-                              ? "Family"
-                              : "Individual"
-                          }
+                          icon={getInvitationIcon(type)}
+                          label={getInvitationTypeLabel(type)}
                           sx={{
                             background:
-                              guest.invitation_type === "family"
+                              type === "family"
                                 ? "#E8F0E6"
-                                : "#F5EBDD",
+                                : type === "couple"
+                                  ? "#F5E1E8"
+                                  : "#F5EBDD",
                             color: COLORS.burgundy,
                             fontWeight: 700,
                           }}
@@ -1105,7 +1382,12 @@ export default function GuestManagement({
                       </TableCell>
 
                       <TableCell>
-                        {guest.max_guests || 1}
+                        <Typography fontWeight={800} color={COLORS.burgundy}>
+                          {getGuestCapacity(guest)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {getInvitationTypeKhmer(type)}
+                        </Typography>
                       </TableCell>
 
                       <TableCell>
@@ -1117,12 +1399,8 @@ export default function GuestManagement({
                           <Tooltip title="Show QR Code">
                             <IconButton
                               size="small"
-                              onClick={() =>
-                                handleOpenQR(guest)
-                              }
-                              sx={{
-                                color: COLORS.burgundy,
-                              }}
+                              onClick={() => handleOpenQR(guest)}
+                              sx={{ color: COLORS.burgundy }}
                             >
                               <QrCode2 />
                             </IconButton>
@@ -1132,12 +1410,8 @@ export default function GuestManagement({
                             <IconButton
                               size="small"
                               disabled={!invitationUrl}
-                              onClick={() =>
-                                handleCopyLink(guest)
-                              }
-                              sx={{
-                                color: COLORS.burgundy,
-                              }}
+                              onClick={() => handleCopyLink(guest)}
+                              sx={{ color: COLORS.burgundy }}
                             >
                               <ContentCopy />
                             </IconButton>
@@ -1154,12 +1428,8 @@ export default function GuestManagement({
                           <Tooltip title="Edit Guest">
                             <IconButton
                               size="small"
-                              onClick={() =>
-                                handleOpenEdit(guest)
-                              }
-                              sx={{
-                                color: "#A87928",
-                              }}
+                              onClick={() => handleOpenEdit(guest)}
+                              sx={{ color: "#A87928" }}
                             >
                               <Edit />
                             </IconButton>
@@ -1168,12 +1438,8 @@ export default function GuestManagement({
                           <Tooltip title="Delete Guest">
                             <IconButton
                               size="small"
-                              onClick={() =>
-                                handleDelete(guest)
-                              }
-                              sx={{
-                                color: "#B3261E",
-                              }}
+                              onClick={() => handleDelete(guest)}
+                              sx={{ color: COLORS.red }}
                             >
                               <Delete />
                             </IconButton>
@@ -1196,20 +1462,21 @@ export default function GuestManagement({
             py: 1.5,
             display: "flex",
             justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 1,
           }}
         >
-          <Typography
-            variant="caption"
-            color="text.secondary"
-          >
-            Showing {filteredGuests.length} of {totalGuests} guests
+          <Typography variant="caption" color="text.secondary">
+            Showing {filteredGuests.length} of {totalInvitations} invitations
+          </Typography>
+
+          <Typography variant="caption" color="text.secondary">
+            Total capacity: {totalCapacity} people
           </Typography>
         </Box>
       </Paper>
 
-      {/* ============================================= */}
       {/* ADD / EDIT GUEST DIALOG */}
-      {/* ============================================= */}
 
       <Dialog
         open={formOpen}
@@ -1217,10 +1484,7 @@ export default function GuestManagement({
         fullWidth
         maxWidth="sm"
       >
-        <Box
-          component="form"
-          onSubmit={handleSubmit}
-        >
+        <Box component="form" onSubmit={handleSubmit}>
           <DialogTitle
             sx={{
               background: COLORS.burgundy,
@@ -1231,13 +1495,8 @@ export default function GuestManagement({
             }}
           >
             <Box>
-              <Typography
-                fontWeight={800}
-                variant="h6"
-              >
-                {editingGuest
-                  ? "Edit Guest"
-                  : "Add New Guest"}
+              <Typography fontWeight={800} variant="h6">
+                {editingGuest ? "Edit Guest" : "Add New Guest"}
               </Typography>
 
               <Typography
@@ -1270,9 +1529,7 @@ export default function GuestManagement({
               />
 
               <FormControl fullWidth>
-                <InputLabel>
-                  Invitation Type
-                </InputLabel>
+                <InputLabel>Invitation Type</InputLabel>
 
                 <Select
                   name="invitation_type"
@@ -1284,11 +1541,29 @@ export default function GuestManagement({
                     Individual - ភ្ញៀវម្នាក់
                   </MenuItem>
 
+                  <MenuItem value="couple">
+                    Couple - គូស្វាមីភរិយា (2 នាក់)
+                  </MenuItem>
+
                   <MenuItem value="family">
                     Family - គ្រួសារ
                   </MenuItem>
                 </Select>
               </FormControl>
+
+              {form.invitation_type === "individual" && (
+                <Alert severity="info">
+                  Individual Invitation កំណត់ចំនួនភ្ញៀវ
+                  អតិបរមា 1 នាក់ដោយស្វ័យប្រវត្តិ។
+                </Alert>
+              )}
+
+              {form.invitation_type === "couple" && (
+                <Alert severity="info">
+                  Couple Invitation កំណត់ចំនួនភ្ញៀវ
+                  អតិបរមា 2 នាក់ដោយស្វ័យប្រវត្តិ។
+                </Alert>
+              )}
 
               {form.invitation_type === "family" && (
                 <TextField
@@ -1303,35 +1578,9 @@ export default function GuestManagement({
                     min: 1,
                     max: 1000,
                   }}
-                  helperText="ចំនួនអ្នកអតិបរមាដែលអាចចូលរួមតាម Invitation នេះ"
+                  helperText={`ចំនួនអ្នកអតិបរមាសម្រាប់ Family Invitation។ ចំនួននៅសល់ក្នុង Project: ${remainingCapacity} នាក់`}
                 />
               )}
-
-              {form.invitation_type === "individual" && (
-                <Alert severity="info">
-                  Individual Invitation កំណត់ចំនួនភ្ញៀវ
-                  អតិបរមា 1 នាក់ដោយស្វ័យប្រវត្តិ។
-                </Alert>
-              )}
-
-              <TextField
-                fullWidth
-                label="Phone Number"
-                name="phone"
-                value={form.phone}
-                onChange={handleChange}
-                placeholder="012 345 678"
-              />
-
-              <TextField
-                fullWidth
-                label="Email"
-                name="email"
-                type="email"
-                value={form.email}
-                onChange={handleChange}
-                placeholder="guest@example.com"
-              />
 
               <TextField
                 fullWidth
@@ -1351,15 +1600,46 @@ export default function GuestManagement({
                 placeholder="ឧ. ឯកឧត្តម / លោក / លោកស្រី"
                 helperText="ចំណងជើង ឬគោរមងារដែលបង្ហាញលើសំបុត្រអញ្ជើញ"
               />
+
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2,
+                  background: "#F8F1E7",
+                  border: `1px solid ${COLORS.border}`,
+                  borderRadius: 2,
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  mb={0.5}
+                >
+                  Invitation Capacity
+                </Typography>
+
+                <Typography
+                  variant="h5"
+                  fontWeight={800}
+                  color={COLORS.burgundy}
+                >
+                  {getFixedGuestCount(form.invitation_type) ??
+                    Number(form.max_guests || 0)}{" "}
+                  People
+                </Typography>
+
+                <Typography variant="caption" color="text.secondary">
+                  {form.invitation_type === "individual"
+                    ? "Individual = 1 person"
+                    : form.invitation_type === "couple"
+                      ? "Couple = 2 people"
+                      : "Family = Custom capacity"}
+                </Typography>
+              </Paper>
             </Stack>
           </DialogContent>
 
-          <DialogActions
-            sx={{
-              px: 3,
-              pb: 3,
-            }}
-          >
+          <DialogActions sx={{ px: 3, pb: 3 }}>
             <Button
               onClick={handleCloseForm}
               disabled={saving}
@@ -1374,10 +1654,7 @@ export default function GuestManagement({
               disabled={saving}
               startIcon={
                 saving ? (
-                  <CircularProgress
-                    size={18}
-                    color="inherit"
-                  />
+                  <CircularProgress size={18} color="inherit" />
                 ) : (
                   <Add />
                 )
@@ -1400,9 +1677,7 @@ export default function GuestManagement({
         </Box>
       </Dialog>
 
-      {/* ============================================= */}
       {/* QR CODE DIALOG */}
-      {/* ============================================= */}
 
       <Dialog
         open={Boolean(selectedGuest)}
@@ -1422,10 +1697,7 @@ export default function GuestManagement({
               }}
             >
               <Box>
-                <Typography
-                  fontWeight={800}
-                  variant="h6"
-                >
+                <Typography fontWeight={800} variant="h6">
                   Wedding Invitation
                 </Typography>
 
@@ -1446,12 +1718,7 @@ export default function GuestManagement({
             </DialogTitle>
 
             <DialogContent>
-              <Box
-                sx={{
-                  textAlign: "center",
-                  py: 3,
-                }}
-              >
+              <Box sx={{ textAlign: "center", py: 3 }}>
                 <Typography
                   variant="h6"
                   fontWeight={800}
@@ -1461,29 +1728,32 @@ export default function GuestManagement({
                   {selectedGuest.name}
                 </Typography>
 
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  mb={3}
-                >
-                  {selectedGuest.invitation_type === "family"
-                    ? "Family Invitation"
-                    : "Individual Invitation"}
-                </Typography>
+                <Chip
+                  icon={getInvitationIcon(
+                    selectedGuest.invitation_type
+                  )}
+                  label={`${getInvitationTypeLabel(
+                    selectedGuest.invitation_type
+                  )} - ${getGuestCapacity(selectedGuest)} People`}
+                  sx={{
+                    mb: 3,
+                    background: "#F5EBDD",
+                    color: COLORS.burgundy,
+                    fontWeight: 700,
+                  }}
+                />
 
                 <Box
                   sx={{
-                    display: "inline-flex",
+                    display: "flex",
+                    justifyContent: "center",
                     p: 2,
                     background: "#FFFFFF",
                     border: `2px solid ${COLORS.gold}`,
                     borderRadius: 2,
                   }}
                 >
-                  {getInvitationUrl(
-                    selectedGuest,
-                    weddingSlug
-                  ) ? (
+                  {getInvitationUrl(selectedGuest, weddingSlug) ? (
                     <QRCodeCanvas
                       ref={qrCanvasRef}
                       value={getInvitationUrl(
@@ -1510,10 +1780,7 @@ export default function GuestManagement({
                     wordBreak: "break-all",
                   }}
                 >
-                  {getInvitationUrl(
-                    selectedGuest,
-                    weddingSlug
-                  )}
+                  {getInvitationUrl(selectedGuest, weddingSlug)}
                 </Typography>
               </Box>
             </DialogContent>
@@ -1533,9 +1800,7 @@ export default function GuestManagement({
                 fullWidth
                 variant="outlined"
                 startIcon={<ContentCopy />}
-                onClick={() =>
-                  handleCopyLink(selectedGuest)
-                }
+                onClick={() => handleCopyLink(selectedGuest)}
                 sx={{
                   borderColor: COLORS.gold,
                   color: COLORS.burgundy,
@@ -1550,14 +1815,9 @@ export default function GuestManagement({
                 startIcon={<Download />}
                 onClick={handleDownloadQR}
                 disabled={
-                  !getInvitationUrl(
-                    selectedGuest,
-                    weddingSlug
-                  )
+                  !getInvitationUrl(selectedGuest, weddingSlug)
                 }
-                sx={{
-                  background: COLORS.burgundy,
-                }}
+                sx={{ background: COLORS.burgundy }}
               >
                 Download QR
               </Button>
@@ -1566,9 +1826,7 @@ export default function GuestManagement({
         )}
       </Dialog>
 
-      {/* ============================================= */}
       {/* SNACKBAR */}
-      {/* ============================================= */}
 
       <Snackbar
         open={snackbar.open}

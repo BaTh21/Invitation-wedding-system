@@ -9,6 +9,7 @@ from fastapi import (
     Depends,
     HTTPException,
     Query,
+    status,
 )
 
 from app.schemas import (
@@ -36,11 +37,17 @@ router = APIRouter(
 
 
 # =========================================================
+# CONFIGURATION
+# =========================================================
+
+MAX_WEDDING_GUESTS = 1000
+
+
+# =========================================================
 # INVITATION CODE GENERATOR
 # =========================================================
 
 def generate_invitation_code(length: int = 8) -> str:
-
     characters = string.ascii_uppercase + string.digits
 
     return "".join(
@@ -60,22 +67,25 @@ async def create_unique_invitation_code(
 ) -> str:
 
     if requested_code is not None:
-
         code = requested_code.strip().upper()
 
         if not code:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invitation code cannot be empty.",
             )
 
         query = """
             SELECT id
             FROM guests
-            WHERE UPPER(invitation_code) = ?
+            WHERE wedding_id = ?
+              AND UPPER(invitation_code) = ?
         """
 
-        params = [code]
+        params = [
+            wedding_id,
+            code,
+        ]
 
         if exclude_guest_id is not None:
             query += " AND id != ?"
@@ -83,44 +93,41 @@ async def create_unique_invitation_code(
 
         query += " LIMIT 1"
 
-        result = await execute(
-            query,
-            params,
-        )
-
-        # rows_as_dicts is synchronous.
+        result = await execute(query, params)
         existing = rows_as_dicts(result)
 
         if existing:
             raise HTTPException(
-                status_code=409,
-                detail="Invitation code already exists.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Invitation code already exists in this wedding project.",
             )
 
         return code
 
     for _ in range(30):
-
         code = generate_invitation_code()
 
         result = await execute(
             """
             SELECT id
             FROM guests
-            WHERE UPPER(invitation_code) = ?
+            WHERE wedding_id = ?
+              AND UPPER(invitation_code) = ?
             LIMIT 1
             """,
-            [code],
+            [
+                wedding_id,
+                code,
+            ],
         )
 
-        # rows_as_dicts is synchronous.
         existing = rows_as_dicts(result)
 
         if not existing:
             return code
 
     raise HTTPException(
-        status_code=500,
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="Could not generate a unique invitation code.",
     )
 
@@ -129,28 +136,29 @@ async def create_unique_invitation_code(
 # VALIDATE GUEST DATA
 # =========================================================
 
-def validate_guest_data(data: GuestInput):
+def validate_guest_data(data: GuestInput) -> str:
 
     guest_name = (data.name or "").strip()
 
     if not guest_name:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Guest name is required.",
         )
 
     if data.invitation_type not in (
         "individual",
+        "couple",
         "family",
     ):
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid invitation type.",
         )
 
-    if not 1 <= data.max_guests <= 1000:
+    if not 1 <= data.max_guests <= MAX_WEDDING_GUESTS:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Maximum guests must be between 1 and 1000.",
         )
 
@@ -159,8 +167,17 @@ def validate_guest_data(data: GuestInput):
         and data.max_guests != 1
     ):
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Individual invitations must allow exactly 1 guest.",
+        )
+
+    if (
+        data.invitation_type == "couple"
+        and data.max_guests != 2
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Couple invitations must allow exactly 2 guests.",
         )
 
     return guest_name
@@ -178,22 +195,23 @@ def validate_updated_guest(
 
     if not guest_name.strip():
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Guest name is required.",
         )
 
     if invitation_type not in (
         "individual",
+        "couple",
         "family",
     ):
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid invitation type.",
         )
 
-    if not 1 <= max_guests <= 1000:
+    if not 1 <= max_guests <= MAX_WEDDING_GUESTS:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Maximum guests must be between 1 and 1000.",
         )
 
@@ -202,8 +220,17 @@ def validate_updated_guest(
         and max_guests != 1
     ):
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Individual invitations must allow exactly 1 guest.",
+        )
+
+    if (
+        invitation_type == "couple"
+        and max_guests != 2
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Couple invitations must allow exactly 2 guests.",
         )
 
 
@@ -211,9 +238,7 @@ def validate_updated_guest(
 # CHECK WEDDING PROJECT
 # =========================================================
 
-async def check_wedding_project(
-    wedding_id: int,
-):
+async def check_wedding_project(wedding_id: int):
 
     result = await execute(
         """
@@ -230,12 +255,11 @@ async def check_wedding_project(
         [wedding_id],
     )
 
-    # rows_as_dicts is synchronous.
     projects = rows_as_dicts(result)
 
     if not projects:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Wedding project not found.",
         )
 
@@ -265,12 +289,11 @@ async def check_published_wedding_by_slug(
         [wedding_slug],
     )
 
-    # rows_as_dicts is synchronous.
     projects = rows_as_dicts(result)
 
     if not projects:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Invitation not found.",
         )
 
@@ -280,9 +303,13 @@ async def check_published_wedding_by_slug(
         project.get("status") or ""
     ).strip().lower()
 
-    if project_status != "published":
+    if project_status not in (
+        "published",
+        "public",
+        "active",
+    ):
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Invitation is not available.",
         )
 
@@ -350,6 +377,102 @@ def attach_invitation_url(
 
 
 # =========================================================
+# GET TOTAL GUEST CAPACITY
+# =========================================================
+
+async def get_total_guest_capacity(
+    wedding_id: int,
+) -> int:
+
+    result = await execute(
+        """
+        SELECT
+            COALESCE(
+                SUM(COALESCE(max_guests, 1)),
+                0
+            ) AS total_guests
+        FROM guests
+        WHERE wedding_id = ?
+        """,
+        [wedding_id],
+    )
+
+    rows = rows_as_dicts(result)
+
+    if not rows:
+        return 0
+
+    return int(rows[0].get("total_guests") or 0)
+
+
+# =========================================================
+# VALIDATE WEDDING GUEST CAPACITY
+# =========================================================
+
+async def validate_guest_capacity(
+    wedding_id: int,
+    new_max_guests: int,
+    exclude_guest_id: Optional[int] = None,
+):
+
+    current_total = await get_total_guest_capacity(
+        wedding_id
+    )
+
+    # Exclude the existing guest when updating.
+    if exclude_guest_id is not None:
+
+        result = await execute(
+            """
+            SELECT max_guests
+            FROM guests
+            WHERE id = ?
+              AND wedding_id = ?
+            LIMIT 1
+            """,
+            [
+                exclude_guest_id,
+                wedding_id,
+            ],
+        )
+
+        old_guests = rows_as_dicts(result)
+
+        if old_guests:
+            old_capacity = int(
+                old_guests[0].get("max_guests") or 1
+            )
+
+            current_total -= old_capacity
+
+    new_total = current_total + int(new_max_guests)
+
+    if new_total > MAX_WEDDING_GUESTS:
+
+        remaining = max(
+            MAX_WEDDING_GUESTS - current_total,
+            0,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": (
+                    "This wedding project has reached "
+                    "its maximum guest capacity."
+                ),
+                "maximum_guests": MAX_WEDDING_GUESTS,
+                "current_guests": current_total,
+                "remaining_guests": remaining,
+                "requested_guests": new_max_guests,
+                "exceeded_by": (
+                    new_total - MAX_WEDDING_GUESTS
+                ),
+            },
+        )
+
+
+# =========================================================
 # LIST GUESTS
 #
 # GET /api/guests?wedding_id=54
@@ -378,7 +501,6 @@ async def list_guests(
         [wedding_id],
     )
 
-    # rows_as_dicts is synchronous.
     guests = rows_as_dicts(result)
 
     for guest in guests:
@@ -387,10 +509,20 @@ async def list_guests(
             project["slug"],
         )
 
+    total_guests = await get_total_guest_capacity(
+        wedding_id
+    )
+
     return {
         "wedding_id": wedding_id,
         "wedding_slug": project["slug"],
         "total": len(guests),
+        "total_guests": total_guests,
+        "maximum_guests": MAX_WEDDING_GUESTS,
+        "remaining_guests": max(
+            MAX_WEDDING_GUESTS - total_guests,
+            0,
+        ),
         "guests": guests,
     }
 
@@ -403,7 +535,7 @@ async def list_guests(
 
 @router.post(
     "",
-    status_code=201,
+    status_code=status.HTTP_201_CREATED,
 )
 async def add_guest(
     data: GuestInput,
@@ -420,6 +552,12 @@ async def add_guest(
 
     guest_name = validate_guest_data(data)
 
+    # Check project capacity before inserting.
+    await validate_guest_capacity(
+        wedding_id=wedding_id,
+        new_max_guests=data.max_guests,
+    )
+
     code = await create_unique_invitation_code(
         wedding_id=wedding_id,
         requested_code=data.invitation_code,
@@ -428,7 +566,6 @@ async def add_guest(
     token = await create_unique_invitation_token()
 
     try:
-
         await execute(
             """
             INSERT INTO guests (
@@ -460,9 +597,8 @@ async def add_guest(
         )
 
     except Exception as exc:
-
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not create invitation.",
         ) from exc
 
@@ -479,18 +615,21 @@ async def add_guest(
         ],
     )
 
-    # rows_as_dicts is synchronous.
     guests = rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Invitation was created but could not be retrieved.",
         )
 
     guest = attach_invitation_url(
         guests[0],
         project["slug"],
+    )
+
+    total_guests = await get_total_guest_capacity(
+        wedding_id
     )
 
     return {
@@ -500,6 +639,12 @@ async def add_guest(
             "slug": project["slug"],
         },
         "guest": guest,
+        "total_guests": total_guests,
+        "maximum_guests": MAX_WEDDING_GUESTS,
+        "remaining_guests": max(
+            MAX_WEDDING_GUESTS - total_guests,
+            0,
+        ),
     }
 
 
@@ -538,12 +683,11 @@ async def update_guest(
         ],
     )
 
-    # rows_as_dicts is synchronous.
     existing_guests = rows_as_dicts(result)
 
     if not existing_guests:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Guest not found.",
         )
 
@@ -555,7 +699,7 @@ async def update_guest(
 
     if not update_data:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="No fields provided for update.",
         )
 
@@ -573,14 +717,26 @@ async def update_guest(
             existing.get("invitation_type")
             or "individual"
         ),
-        "max_guests": (
-            existing.get("max_guests")
-            or 1
+        "max_guests": int(
+            existing.get("max_guests") or 1
         ),
         "invitation_title": existing.get("invitation_title"),
     }
 
     merged.update(update_data)
+
+    # Automatically adjust the allowed count when
+    # invitation_type changes without max_guests.
+    if (
+        "invitation_type" in update_data
+        and "max_guests" not in update_data
+    ):
+
+        if merged["invitation_type"] == "individual":
+            merged["max_guests"] = 1
+
+        elif merged["invitation_type"] == "couple":
+            merged["max_guests"] = 2
 
     guest_name = (
         merged["name"] or ""
@@ -607,11 +763,21 @@ async def update_guest(
         )
 
     # -----------------------------------------------------
+    # CHECK CAPACITY
+    # Exclude current guest before adding new capacity.
+    # -----------------------------------------------------
+
+    await validate_guest_capacity(
+        wedding_id=wedding_id,
+        new_max_guests=merged["max_guests"],
+        exclude_guest_id=guest_id,
+    )
+
+    # -----------------------------------------------------
     # UPDATE GUEST
     # -----------------------------------------------------
 
     try:
-
         await execute(
             """
             UPDATE guests
@@ -642,9 +808,8 @@ async def update_guest(
         )
 
     except Exception as exc:
-
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not update guest.",
         ) from exc
 
@@ -665,12 +830,11 @@ async def update_guest(
         ],
     )
 
-    # rows_as_dicts is synchronous.
     guests = rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Updated guest could not be retrieved.",
         )
 
@@ -679,9 +843,19 @@ async def update_guest(
         project["slug"],
     )
 
+    total_guests = await get_total_guest_capacity(
+        wedding_id
+    )
+
     return {
         "message": "Guest updated successfully.",
         "guest": guest,
+        "total_guests": total_guests,
+        "maximum_guests": MAX_WEDDING_GUESTS,
+        "remaining_guests": max(
+            MAX_WEDDING_GUESTS - total_guests,
+            0,
+        ),
     }
 
 
@@ -722,12 +896,11 @@ async def get_public_guest_invitation(
         ],
     )
 
-    # rows_as_dicts is synchronous.
     guests = rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Invitation not found or invalid token.",
         )
 
@@ -779,12 +952,11 @@ async def get_guest(
         ],
     )
 
-    # rows_as_dicts is synchronous.
     guests = rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Guest not found in this wedding project.",
         )
 
@@ -828,19 +1000,15 @@ async def delete_guest(
         ],
     )
 
-    # rows_as_dicts is synchronous.
     guests = rows_as_dicts(result)
 
     if not guests:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Guest not found.",
         )
 
-    # -----------------------------------------------------
-    # PRESERVE RSVP HISTORY
-    # -----------------------------------------------------
-
+    # Preserve RSVP history.
     await execute(
         """
         UPDATE rsvps
@@ -854,10 +1022,6 @@ async def delete_guest(
         ],
     )
 
-    # -----------------------------------------------------
-    # DELETE GUEST
-    # -----------------------------------------------------
-
     await execute(
         """
         DELETE FROM guests
@@ -870,8 +1034,18 @@ async def delete_guest(
         ],
     )
 
+    total_guests = await get_total_guest_capacity(
+        wedding_id
+    )
+
     return {
         "message": "Guest deleted successfully.",
         "guest_id": guest_id,
         "wedding_id": wedding_id,
+        "total_guests": total_guests,
+        "maximum_guests": MAX_WEDDING_GUESTS,
+        "remaining_guests": max(
+            MAX_WEDDING_GUESTS - total_guests,
+            0,
+        ),
     }
