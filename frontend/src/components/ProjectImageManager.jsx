@@ -42,6 +42,96 @@ const ALLOWED_TYPES = [
 ];
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const UPLOAD_TIMEOUT = 300000;
+const REQUEST_TIMEOUT = 180000;
+
+// =====================================================
+// HELPERS
+// =====================================================
+
+const revokePreviewUrls = (items = []) => {
+  items.forEach((item) => {
+    if (item?.previewUrl) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  });
+};
+
+// =====================================================
+// IMAGE URL NORMALIZATION
+// =====================================================
+
+const getImageUrl = (image) => {
+  if (!image) return "";
+
+  if (typeof image === "string") {
+    return image.trim();
+  }
+
+  if (typeof image !== "object") {
+    return "";
+  }
+
+  const url =
+    image.image_url ||
+    image.secure_url ||
+    image.url ||
+    image.file_url ||
+    image.public_url ||
+    image.src ||
+    image.path ||
+    "";
+
+  return typeof url === "string" ? url.trim() : "";
+};
+
+// =====================================================
+// NORMALIZE IMAGE RESPONSE
+// =====================================================
+
+const normalizeImages = (responseData) => {
+  if (Array.isArray(responseData)) {
+    return responseData;
+  }
+
+  const data = responseData?.data || {};
+
+  const images =
+    responseData?.images ||
+    responseData?.gallery ||
+    responseData?.project_images ||
+    data?.images ||
+    data?.gallery ||
+    data?.project_images ||
+    [];
+
+  if (!Array.isArray(images)) {
+    return [];
+  }
+
+  return images
+    .filter((image) => Boolean(getImageUrl(image)))
+    .map((image, index) => {
+      if (typeof image === "string") {
+        return {
+          image_url: image,
+          public_id: `image-${index}`,
+          sort_order: index,
+        };
+      }
+
+      return {
+        ...image,
+        image_url: getImageUrl(image),
+        public_id:
+          image.public_id ||
+          image.id ||
+          `image-${index}`,
+        sort_order:
+          image.sort_order ?? index,
+      };
+    });
+};
 
 // =====================================================
 // COMPONENT
@@ -49,13 +139,23 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 const ProjectImageManager = ({ projectId }) => {
   const fileInputRef = useRef(null);
+
   const selectedFilesRef = useRef([]);
+
   const uploadingRef = useRef(false);
 
+  const imagesRequestRef = useRef(null);
+
+  const imagesRequestIdRef = useRef(0);
+
+  const currentProjectIdRef = useRef(projectId);
+
   const [images, setImages] = useState([]);
+
   const [selectedFiles, setSelectedFiles] = useState([]);
 
   const [loading, setLoading] = useState(false);
+
   const [uploading, setUploading] = useState(false);
 
   const [uploadProgress, setUploadProgress] = useState({
@@ -68,24 +168,14 @@ const ProjectImageManager = ({ projectId }) => {
   const [deletingId, setDeletingId] = useState("");
 
   const [error, setError] = useState("");
+
   const [success, setSuccess] = useState("");
 
-  // Keep latest selected files available for cleanup.
+  // =====================================================
+  // SYNC REFS
+  // =====================================================
+
   selectedFilesRef.current = selectedFiles;
-
-  // =====================================================
-  // CLEANUP PREVIEW URLS
-  // =====================================================
-
-  useEffect(() => {
-    return () => {
-      selectedFilesRef.current.forEach((item) => {
-        if (item.previewUrl) {
-          URL.revokeObjectURL(item.previewUrl);
-        }
-      });
-    };
-  }, []);
 
   // =====================================================
   // LOAD PROJECT IMAGES
@@ -94,71 +184,176 @@ const ProjectImageManager = ({ projectId }) => {
   const fetchImages = useCallback(async () => {
     if (!projectId) {
       setImages([]);
+      setLoading(false);
       return false;
     }
+
+    if (imagesRequestRef.current) {
+      imagesRequestRef.current.abort();
+      imagesRequestRef.current = null;
+    }
+
+    const controller = new AbortController();
+
+    const requestId = ++imagesRequestIdRef.current;
+
+    imagesRequestRef.current = controller;
 
     setLoading(true);
 
     try {
       console.log("[PROJECT IMAGES LOAD START]", {
         projectId,
+        requestId,
       });
 
       const response = await api.get(
-        `/projects/${encodeURIComponent(projectId)}/images`
+        `/projects/${encodeURIComponent(projectId)}/images`,
+        {
+          signal: controller.signal,
+          timeout: REQUEST_TIMEOUT,
+        }
       );
 
-      const receivedImages = Array.isArray(
-        response.data?.images
-      )
-        ? response.data.images
-        : [];
+      if (
+        controller.signal.aborted ||
+        requestId !== imagesRequestIdRef.current ||
+        String(currentProjectIdRef.current) !== String(projectId)
+      ) {
+        return false;
+      }
+
+      const receivedImages = normalizeImages(
+        response.data
+      );
+
+      console.log(
+        "[PROJECT IMAGE DATA STRUCTURE]",
+        JSON.stringify(receivedImages, null, 2)
+      );
 
       setImages(receivedImages);
+
+      setError("");
 
       console.log("[PROJECT IMAGES LOAD SUCCESS]", {
         projectId,
         total: receivedImages.length,
-        images: receivedImages,
       });
 
       return true;
     } catch (err) {
-      console.error("[PROJECT IMAGES LOAD ERROR]", {
-        projectId,
-        status: err.response?.status,
-        detail: err.response?.data?.detail,
-        message: err.message,
-      });
+      if (
+        err?.code === "ERR_CANCELED" ||
+        err?.name === "CanceledError" ||
+        controller.signal.aborted
+      ) {
+        console.log("[PROJECT IMAGES LOAD CANCELED]", {
+          projectId,
+          requestId,
+        });
 
-      setError(
-        err.response?.data?.detail ||
-        err.message ||
-        "Unable to load project images."
-      );
+        return false;
+      }
+
+      if (
+        requestId === imagesRequestIdRef.current &&
+        String(currentProjectIdRef.current) === String(projectId)
+      ) {
+        console.error("[PROJECT IMAGES LOAD ERROR]", {
+          projectId,
+          status: err.response?.status,
+          detail: err.response?.data?.detail,
+          message: err.message,
+        });
+
+        setError(
+          err.response?.data?.detail ||
+          err.message ||
+          "Unable to load project images."
+        );
+      }
 
       return false;
     } finally {
-      setLoading(false);
+      if (requestId === imagesRequestIdRef.current) {
+        setLoading(false);
+
+        if (imagesRequestRef.current === controller) {
+          imagesRequestRef.current = null;
+        }
+      }
     }
   }, [projectId]);
 
   // =====================================================
-  // INITIAL LOAD
+  // PROJECT CHANGE + INITIAL LOAD
   // =====================================================
 
   useEffect(() => {
-    fetchImages();
-  }, [fetchImages]);
+    currentProjectIdRef.current = projectId;
+
+    if (imagesRequestRef.current) {
+      imagesRequestRef.current.abort();
+      imagesRequestRef.current = null;
+    }
+
+    imagesRequestIdRef.current += 1;
+
+    setImages([]);
+
+    setLoading(false);
+
+    setError("");
+
+    setSuccess("");
+
+    setDeletingId("");
+
+    revokePreviewUrls(selectedFilesRef.current);
+
+    selectedFilesRef.current = [];
+
+    setSelectedFiles([]);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    if (projectId) {
+      fetchImages();
+    }
+
+    return () => {
+      if (imagesRequestRef.current) {
+        imagesRequestRef.current.abort();
+        imagesRequestRef.current = null;
+      }
+
+      imagesRequestIdRef.current += 1;
+    };
+  }, [projectId, fetchImages]);
+
+  // =====================================================
+  // FINAL CLEANUP
+  // =====================================================
+
+  useEffect(() => {
+    return () => {
+      if (imagesRequestRef.current) {
+        imagesRequestRef.current.abort();
+      }
+
+      revokePreviewUrls(selectedFilesRef.current);
+    };
+  }, []);
 
   // =====================================================
   // SELECT FILES
   // =====================================================
 
   const handleSelectFiles = (event) => {
-    const files = Array.from(
-      event.target.files || []
-    );
+    const files = Array.from(event.target.files || []);
 
     console.log("[IMAGE FILES SELECTED]", {
       projectId,
@@ -171,9 +366,11 @@ const ProjectImageManager = ({ projectId }) => {
     });
 
     setError("");
+
     setSuccess("");
 
     const validFiles = [];
+
     const rejectedFiles = [];
 
     files.forEach((file) => {
@@ -220,7 +417,6 @@ const ProjectImageManager = ({ projectId }) => {
       ...validFiles,
     ]);
 
-    // Allow selecting the same file again.
     event.target.value = "";
   };
 
@@ -247,19 +443,13 @@ const ProjectImageManager = ({ projectId }) => {
   // =====================================================
 
   const handleUpload = async () => {
-    console.log("[UPLOAD PROCESS ENTERED]", {
-      projectId,
-      selectedFiles: selectedFilesRef.current.length,
-      uploading: uploadingRef.current,
-    });
+    const uploadProjectId = projectId;
 
-    // Prevent double upload.
     if (uploadingRef.current) {
-      console.warn("[UPLOAD BLOCKED] Already uploading.");
       return;
     }
 
-    if (!projectId) {
+    if (!uploadProjectId) {
       setError(
         "Please save the wedding project before uploading images."
       );
@@ -276,12 +466,15 @@ const ProjectImageManager = ({ projectId }) => {
     }
 
     uploadingRef.current = true;
+
     setUploading(true);
 
     setError("");
+
     setSuccess("");
 
     const successfulItems = [];
+
     const failedItems = [];
 
     setUploadProgress({
@@ -292,7 +485,7 @@ const ProjectImageManager = ({ projectId }) => {
     });
 
     console.log("[UPLOAD PROCESS START]", {
-      projectId,
+      projectId: uploadProjectId,
       total: filesToUpload.length,
     });
 
@@ -302,22 +495,19 @@ const ProjectImageManager = ({ projectId }) => {
         index < filesToUpload.length;
         index++
       ) {
+        if (
+          String(currentProjectIdRef.current) !==
+          String(uploadProjectId)
+        ) {
+          console.warn("[UPLOAD STOPPED] Project changed.");
+          break;
+        }
+
         const item = filesToUpload[index];
 
         const formData = new FormData();
 
-        // FastAPI expects UploadFile = File(...)
         formData.append("file", item.file);
-
-        console.log("[UPLOAD START]", {
-          projectId,
-          index: index + 1,
-          total: filesToUpload.length,
-          fileId: item.id,
-          fileName: item.file.name,
-          fileSize: item.file.size,
-          fileType: item.file.type,
-        });
 
         setUploadProgress({
           current: index + 1,
@@ -330,10 +520,10 @@ const ProjectImageManager = ({ projectId }) => {
 
         try {
           const response = await api.post(
-            `/projects/${encodeURIComponent(projectId)}/images`,
+            `/projects/${encodeURIComponent(uploadProjectId)}/images`,
             formData,
             {
-              timeout: 120000,
+              timeout: UPLOAD_TIMEOUT,
 
               onUploadProgress: (event) => {
                 if (!event.total) return;
@@ -344,7 +534,8 @@ const ProjectImageManager = ({ projectId }) => {
 
                 const overallPercent = Math.round(
                   (
-                    index * 100 + filePercent
+                    index * 100 +
+                    filePercent
                   ) / filesToUpload.length
                 );
 
@@ -361,11 +552,6 @@ const ProjectImageManager = ({ projectId }) => {
             }
           );
 
-          console.log("[UPLOAD RESPONSE]", {
-            status: response.status,
-            data: response.data,
-          });
-
           if (
             response.status < 200 ||
             response.status >= 300
@@ -378,7 +564,7 @@ const ProjectImageManager = ({ projectId }) => {
           successfulItems.push(item);
 
           console.log("[UPLOAD SUCCESS]", {
-            projectId,
+            projectId: uploadProjectId,
             fileName: item.file.name,
             response: response.data,
           });
@@ -390,8 +576,7 @@ const ProjectImageManager = ({ projectId }) => {
             "Upload failed.";
 
           console.error("[UPLOAD FAILED]", {
-            projectId,
-            fileId: item.id,
+            projectId: uploadProjectId,
             fileName: item.file.name,
             status: err.response?.status,
             response: err.response?.data,
@@ -405,84 +590,106 @@ const ProjectImageManager = ({ projectId }) => {
         }
       }
 
-      // Remove successful previews.
       successfulItems.forEach((item) => {
         if (item.previewUrl) {
           URL.revokeObjectURL(item.previewUrl);
         }
       });
 
-      // Keep failed files for retry.
       const failedIds = new Set(
         failedItems.map((item) => item.id)
       );
 
-      setSelectedFiles((previous) =>
-        previous.filter((item) =>
-          failedIds.has(item.id)
-        )
-      );
+      if (
+        String(currentProjectIdRef.current) ===
+        String(uploadProjectId)
+      ) {
+        setSelectedFiles((previous) =>
+          previous.filter((item) =>
+            failedIds.has(item.id)
+          )
+        );
+      }
 
-      // Reload gallery.
-      if (successfulItems.length > 0) {
-        const reloadSuccess = await fetchImages();
+      let reloadSuccess = true;
 
-        if (!reloadSuccess) {
+      if (
+        successfulItems.length > 0 &&
+        String(currentProjectIdRef.current) ===
+          String(uploadProjectId)
+      ) {
+        reloadSuccess = await fetchImages();
+      }
+
+      if (
+        String(currentProjectIdRef.current) ===
+        String(uploadProjectId)
+      ) {
+        if (failedItems.length > 0) {
+          const failureMessages = failedItems
+            .map(
+              (item) =>
+                `${item.file.name}: ${item.message}`
+            )
+            .join(" | ");
+
           setError(
-            "Upload succeeded, but the gallery could not be refreshed. Please reload the page."
+            `${successfulItems.length} uploaded successfully. ` +
+            `${failedItems.length} failed. ${failureMessages}`
+          );
+        } else if (
+          successfulItems.length > 0 &&
+          reloadSuccess
+        ) {
+          setSuccess(
+            `Success! ${successfulItems.length} image(s) uploaded successfully.`
+          );
+        } else if (
+          successfulItems.length > 0 &&
+          !reloadSuccess
+        ) {
+          setError(
+            "Upload succeeded, but the gallery could not be refreshed. Please reload the gallery."
+          );
+        } else {
+          setError(
+            "No images were uploaded. Please try again."
           );
         }
+
+        setUploadProgress({
+          current: filesToUpload.length,
+          total: filesToUpload.length,
+          percent: 100,
+          fileName: "",
+        });
       }
-
-      // Display result.
-      if (failedItems.length > 0) {
-        const failureMessages = failedItems
-          .map(
-            (item) =>
-              `${item.file.name}: ${item.message}`
-          )
-          .join(" | ");
-
-        setError(
-          `${successfulItems.length} uploaded successfully. ` +
-          `${failedItems.length} failed. ${failureMessages}`
-        );
-      } else if (successfulItems.length > 0) {
-        setSuccess(
-          `Success! ${successfulItems.length} image(s) uploaded successfully.`
-        );
-      } else {
-        setError(
-          "No images were uploaded. Please try again."
-        );
-      }
-
-      setUploadProgress({
-        current: filesToUpload.length,
-        total: filesToUpload.length,
-        percent: 100,
-        fileName: "",
-      });
 
       console.log("[UPLOAD PROCESS FINISHED]", {
-        projectId,
+        projectId: uploadProjectId,
         uploaded: successfulItems.length,
         failed: failedItems.length,
       });
     } catch (err) {
       console.error("[UPLOAD PROCESS ERROR]", err);
 
-      setError(
-        err.response?.data?.detail ||
-        err.message ||
-        "An unexpected upload error occurred."
-      );
+      if (
+        String(currentProjectIdRef.current) ===
+        String(uploadProjectId)
+      ) {
+        setError(
+          err.response?.data?.detail ||
+          err.message ||
+          "An unexpected upload error occurred."
+        );
+      }
     } finally {
       uploadingRef.current = false;
+
       setUploading(false);
 
       console.log("[UPLOAD PROCESS RELEASED]", {
-        projectId,
+        projectId: uploadProjectId,
       });
     }
   };
@@ -492,8 +699,15 @@ const ProjectImageManager = ({ projectId }) => {
   // =====================================================
 
   const handleDelete = async (image) => {
+    const deleteProjectId = projectId;
+
     if (!image.public_id) {
       setError("Image public ID is missing.");
+      return;
+    }
+
+    if (!deleteProjectId) {
+      setError("Wedding project ID is missing.");
       return;
     }
 
@@ -504,20 +718,32 @@ const ProjectImageManager = ({ projectId }) => {
     if (!confirmed) return;
 
     setDeletingId(image.public_id);
+
     setError("");
+
     setSuccess("");
 
     try {
       console.log("[DELETE IMAGE START]", {
-        projectId,
+        projectId: deleteProjectId,
         publicId: image.public_id,
       });
 
       await api.delete(
-        `/projects/${encodeURIComponent(projectId)}/images/${encodeURIComponent(
+        `/projects/${encodeURIComponent(deleteProjectId)}/images/${encodeURIComponent(
           image.public_id
-        )}`
+        )}`,
+        {
+          timeout: REQUEST_TIMEOUT,
+        }
       );
+
+      if (
+        String(currentProjectIdRef.current) !==
+        String(deleteProjectId)
+      ) {
+        return;
+      }
 
       setImages((previous) =>
         previous.filter(
@@ -529,25 +755,35 @@ const ProjectImageManager = ({ projectId }) => {
       setSuccess("Image deleted successfully.");
 
       console.log("[DELETE IMAGE SUCCESS]", {
-        projectId,
+        projectId: deleteProjectId,
         publicId: image.public_id,
       });
     } catch (err) {
       console.error("[DELETE IMAGE ERROR]", {
-        projectId,
+        projectId: deleteProjectId,
         publicId: image.public_id,
         status: err.response?.status,
         detail: err.response?.data?.detail,
         message: err.message,
       });
 
-      setError(
-        err.response?.data?.detail ||
-        err.message ||
-        "Unable to delete image."
-      );
+      if (
+        String(currentProjectIdRef.current) ===
+        String(deleteProjectId)
+      ) {
+        setError(
+          err.response?.data?.detail ||
+          err.message ||
+          "Unable to delete image."
+        );
+      }
     } finally {
-      setDeletingId("");
+      if (
+        String(currentProjectIdRef.current) ===
+        String(deleteProjectId)
+      ) {
+        setDeletingId("");
+      }
     }
   };
 
@@ -559,7 +795,7 @@ const ProjectImageManager = ({ projectId }) => {
     return (
       <Alert severity="info">
         Please save the wedding project first.
-        Then you can upload bride and groom photos.
+        Then you can upload wedding photos.
       </Alert>
     );
   }
@@ -570,7 +806,6 @@ const ProjectImageManager = ({ projectId }) => {
 
   return (
     <Stack spacing={3}>
-
       {/* HEADER */}
 
       <Box>
@@ -586,7 +821,7 @@ const ProjectImageManager = ({ projectId }) => {
         </Typography>
 
         <Typography color="text.secondary">
-          Upload and manage all bride and groom photos
+          Upload and manage all wedding photos
           for this wedding invitation in one place.
         </Typography>
       </Box>
@@ -638,7 +873,7 @@ const ProjectImageManager = ({ projectId }) => {
           color="#650F22"
           mb={1}
         >
-          Upload Bride & Groom Photos
+          Upload Wedding Photos
         </Typography>
 
         <Typography
@@ -664,10 +899,7 @@ const ProjectImageManager = ({ projectId }) => {
           type="button"
           variant="outlined"
           startIcon={<AddPhotoAlternate />}
-          onClick={() => {
-            console.log("[SELECT PHOTOS BUTTON CLICKED]");
-            fileInputRef.current?.click();
-          }}
+          onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
           sx={{
             borderColor: "#650F22",
@@ -839,22 +1071,7 @@ const ProjectImageManager = ({ projectId }) => {
               uploading ||
               selectedFiles.length === 0
             }
-            onClick={async (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-
-              console.log("[UPLOAD BUTTON CLICKED]", {
-                projectId,
-                selectedFiles: selectedFilesRef.current.length,
-                uploading: uploadingRef.current,
-              });
-
-              console.log(
-                "[UPLOAD BUTTON CALLING HANDLE UPLOAD]"
-              );
-
-              await handleUpload();
-            }}
+            onClick={handleUpload}
             sx={{
               mt: 2,
               py: 1.5,
@@ -950,70 +1167,105 @@ const ProjectImageManager = ({ projectId }) => {
           </Box>
         ) : (
           <Grid container spacing={2}>
-            {images.map((image) => (
-              <Grid
-                item
-                xs={6}
-                sm={4}
-                md={3}
-                key={image.public_id}
-              >
-                <Card
-                  sx={{
-                    borderRadius: 2,
-                    overflow: "hidden",
-                  }}
+            {images.map((image, index) => {
+              const imageUrl = getImageUrl(image);
+
+              return (
+                <Grid
+                  item
+                  xs={6}
+                  sm={4}
+                  md={3}
+                  key={
+                    image.public_id ||
+                    image.id ||
+                    index
+                  }
                 >
-                  <CardMedia
-                    component="img"
-                    image={
-                      image.image_url ||
-                      image.secure_url ||
-                      image.url
-                    }
-                    alt="Wedding photo"
-                    height="160"
+                  <Card
                     sx={{
-                      objectFit: "cover",
+                      borderRadius: 2,
+                      overflow: "hidden",
                     }}
-                  />
-
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                    px={1}
-                    py={0.5}
                   >
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                    >
-                      Photo #
-                      {Number(image.sort_order || 0) + 1}
-                    </Typography>
+                    {imageUrl ? (
+                      <CardMedia
+                        component="img"
+                        image={imageUrl}
+                        alt="Wedding photo"
+                        height="160"
+                        sx={{
+                          objectFit: "cover",
+                          backgroundColor: "#F5EFE7",
+                        }}
+                        onError={() => {
+                          console.error(
+                            "[PROJECT IMAGE LOAD FAILED]",
+                            {
+                              public_id: image.public_id,
+                              imageUrl,
+                              image,
+                            }
+                          );
+                        }}
+                      />
+                    ) : (
+                      <Box
+                        sx={{
+                          height: 160,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: "#F5EFE7",
+                        }}
+                      >
+                        <ImageIcon
+                          sx={{
+                            fontSize: 45,
+                            color: "#BDAA91",
+                          }}
+                        />
+                      </Box>
+                    )}
 
-                    <IconButton
-                      type="button"
-                      color="error"
-                      size="small"
-                      onClick={() =>
-                        handleDelete(image)
-                      }
-                      disabled={
-                        deletingId === image.public_id
-                      }
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      justifyContent="space-between"
+                      px={1}
+                      py={0.5}
                     >
-                      {deletingId === image.public_id ? (
-                        <CircularProgress size={18} />
-                      ) : (
-                        <Delete />
-                      )}
-                    </IconButton>
-                  </Stack>
-                </Card>
-              </Grid>
-            ))}
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                      >
+                        Photo #
+                        {Number(image.sort_order || 0) + 1}
+                      </Typography>
+
+                      <IconButton
+                        type="button"
+                        color="error"
+                        size="small"
+                        onClick={() =>
+                          handleDelete(image)
+                        }
+                        disabled={
+                          deletingId === image.public_id ||
+                          uploading
+                        }
+                      >
+                        {deletingId === image.public_id ? (
+                          <CircularProgress size={18} />
+                        ) : (
+                          <Delete />
+                        )}
+                      </IconButton>
+                    </Stack>
+                  </Card>
+                </Grid>
+              );
+            })}
           </Grid>
         )}
       </Box>

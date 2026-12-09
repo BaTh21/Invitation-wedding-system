@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 
 import {
@@ -43,7 +44,7 @@ import api from "../api";
 import ProjectImageManager from "../components/ProjectImageManager";
 
 // ======================================================
-// KHMER ROYAL COLORS - SAME AS ADMINDASHBOARD
+// KHMER ROYAL COLORS
 // ======================================================
 
 const COLORS = {
@@ -101,12 +102,13 @@ const initialForm = {
   flower_enabled: true,
   flower_count: 20,
 
-  design: "floral3d",
+  // Backend-supported values: khmer, luxury, modern
+  design: "luxury",
   status: "draft",
 };
 
 // ======================================================
-// INITIAL EVENTS
+// INITIAL EVENT
 // ======================================================
 
 const createEmptyEvent = () => ({
@@ -119,16 +121,62 @@ const createEmptyEvent = () => ({
 });
 
 // ======================================================
-// HELPERS
+// RESPONSE HELPERS
 // ======================================================
 
-const getCreatedProject = (data) => {
-  return (
+const getCreatedProject = (responseData) => {
+  const data = responseData?.data ?? responseData;
+
+  const nestedProject =
     data?.project ||
     data?.data?.project ||
-    data?.data ||
-    data
-  );
+    {};
+
+  // Merge top-level response with nested project.
+  // This preserves top-level id, slug and invitation_url.
+  return {
+    ...data,
+    ...nestedProject,
+
+    id:
+      nestedProject?.id ??
+      nestedProject?.wedding_id ??
+      data?.id ??
+      data?.wedding_id ??
+      data?.project_id ??
+      null,
+
+    slug:
+      nestedProject?.slug ||
+      nestedProject?.project_slug ||
+      data?.slug ||
+      data?.project_slug ||
+      "",
+
+    invitation_url:
+      nestedProject?.invitation_url ||
+      data?.invitation_url ||
+      "",
+  };
+};
+
+const getErrorMessage = (error) => {
+  const detail =
+    error?.response?.data?.detail ||
+    error?.response?.data?.message ||
+    error?.message;
+
+  if (typeof detail === "string") {
+    return detail;
+  }
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => item.msg || JSON.stringify(item))
+      .join(", ");
+  }
+
+  return "មិនអាចបង្កើត Wedding Project បានទេ។";
 };
 
 // ======================================================
@@ -168,11 +216,7 @@ const SectionTitle = ({ children, icon }) => (
       </Typography>
     </Stack>
 
-    <Divider
-      sx={{
-        borderColor: COLORS.border,
-      }}
-    />
+    <Divider sx={{ borderColor: COLORS.border }} />
   </Box>
 );
 
@@ -256,7 +300,7 @@ const goldButtonStyle = {
 };
 
 // ======================================================
-// COMMON PAPER STYLE
+// PAPER STYLE
 // ======================================================
 
 const paperStyle = {
@@ -298,7 +342,7 @@ export default function CreateWeddingProject() {
   };
 
   // ====================================================
-  // HANDLE FORM CHANGE
+  // FORM CHANGE
   // ====================================================
 
   const handleChange = (event) => {
@@ -310,10 +354,6 @@ export default function CreateWeddingProject() {
     }));
   };
 
-  // ====================================================
-  // HANDLE BOOLEAN CHANGE
-  // ====================================================
-
   const handleBooleanChange = (name, value) => {
     setForm((previous) => ({
       ...previous,
@@ -322,25 +362,18 @@ export default function CreateWeddingProject() {
   };
 
   // ====================================================
-  // HANDLE EVENT CHANGE
+  // EVENT CHANGE
   // ====================================================
 
   const handleEventChange = (index, field, value) => {
     setEvents((previous) =>
       previous.map((item, itemIndex) =>
         itemIndex === index
-          ? {
-            ...item,
-            [field]: value,
-          }
+          ? { ...item, [field]: value }
           : item
       )
     );
   };
-
-  // ====================================================
-  // ADD EVENT
-  // ====================================================
 
   const handleAddEvent = () => {
     setEvents((previous) => [
@@ -352,18 +385,19 @@ export default function CreateWeddingProject() {
     ]);
   };
 
-  // ====================================================
-  // REMOVE EVENT
-  // ====================================================
-
   const handleRemoveEvent = (index) => {
     setEvents((previous) =>
-      previous.filter((_, itemIndex) => itemIndex !== index)
+      previous
+        .filter((_, itemIndex) => itemIndex !== index)
+        .map((item, itemIndex) => ({
+          ...item,
+          sort_order: itemIndex,
+        }))
     );
   };
 
   // ====================================================
-  // VALIDATE FORM
+  // VALIDATION
   // ====================================================
 
   const validateForm = () => {
@@ -383,6 +417,14 @@ export default function CreateWeddingProject() {
       return "សូមបញ្ចូលទីតាំងរៀបការ";
     }
 
+    if (!["khmer", "luxury", "modern"].includes(form.design)) {
+      return "ប្រភេទ Design មិនត្រឹមត្រូវទេ។";
+    }
+
+    if (!["draft", "published"].includes(form.status)) {
+      return "Project Status មិនត្រឹមត្រូវទេ។";
+    }
+
     return "";
   };
 
@@ -392,6 +434,9 @@ export default function CreateWeddingProject() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    // Prevent duplicate submission
+    if (loading || createdProject) return;
 
     setError("");
     setSuccess("");
@@ -406,23 +451,22 @@ export default function CreateWeddingProject() {
     setLoading(true);
 
     try {
+      const groomName = form.groom_name.trim();
+      const brideName = form.bride_name.trim();
+
+      // -----------------------------------------------
       // PROJECT SETTINGS
+      // -----------------------------------------------
 
       const settings = {
-        groom_name: form.groom_name.trim(),
-        bride_name: form.bride_name.trim(),
+        groom_name: groomName,
+        bride_name: brideName,
 
-        groom_father_name:
-          form.groom_father_name.trim(),
+        groom_father_name: form.groom_father_name.trim(),
+        groom_mother_name: form.groom_mother_name.trim(),
 
-        groom_mother_name:
-          form.groom_mother_name.trim(),
-
-        bride_father_name:
-          form.bride_father_name.trim(),
-
-        bride_mother_name:
-          form.bride_mother_name.trim(),
+        bride_father_name: form.bride_father_name.trim(),
+        bride_mother_name: form.bride_mother_name.trim(),
 
         wedding_date: form.wedding_date,
         wedding_time: form.wedding_time,
@@ -450,51 +494,63 @@ export default function CreateWeddingProject() {
 
         font_family: form.font_family,
 
-        overlay_opacity: form.overlay_opacity,
+        overlay_opacity: Number(form.overlay_opacity),
         background_position: form.background_position,
 
-        flower_enabled: form.flower_enabled,
-        flower_count: form.flower_count,
+        flower_enabled: Boolean(form.flower_enabled),
+        flower_count: Number(form.flower_count),
       };
 
+      // -----------------------------------------------
       // PROJECT EVENTS
+      // -----------------------------------------------
 
       const projectEvents = events
-        .filter(
-          (item) =>
-            item.title.trim() ||
-            item.event_date ||
-            item.time ||
-            item.location.trim() ||
-            item.description.trim()
+        .filter((item) =>
+          item.title.trim() ||
+          item.event_date ||
+          item.time ||
+          item.location.trim() ||
+          item.description.trim()
         )
         .map((item, index) => ({
           title: item.title.trim(),
-          event_date: item.event_date,
-          time: item.time,
+          event_date: item.event_date || null,
+          time: item.time || null,
           location: item.location.trim(),
           description: item.description.trim(),
           sort_order: index,
         }));
 
+      // -----------------------------------------------
       // REQUEST PAYLOAD
-      // រក្សា Payload ដើមរបស់អ្នក មិនកែ Logic
-
-      const groomName = form.groom_name.trim();
-      const brideName = form.bride_name.trim();
+      // -----------------------------------------------
 
       const payload = {
-        // Backend requires this field
         name: `${groomName} & ${brideName}`,
 
         groom_name: groomName,
         bride_name: brideName,
 
         wedding_date: form.wedding_date,
-        wedding_time: form.wedding_time,
+        wedding_time: form.wedding_time || null,
 
         venue: form.venue.trim(),
         address: form.address.trim(),
+
+        map_url: form.map_url.trim(),
+        phone: form.phone.trim(),
+        message: form.message.trim(),
+
+        cover_image: form.cover_image.trim(),
+        background_image: form.background_image.trim(),
+
+        background_video:
+          form.background_video.trim() ||
+          form.video_url.trim(),
+
+        video_url: form.video_url.trim(),
+        music_url: form.music_url.trim(),
 
         design: form.design,
         status: form.status,
@@ -506,7 +562,9 @@ export default function CreateWeddingProject() {
 
       console.log("[CREATE PROJECT] Payload:", payload);
 
+      // -----------------------------------------------
       // API REQUEST
+      // -----------------------------------------------
 
       const response = await api.post(
         "/projects/",
@@ -520,11 +578,28 @@ export default function CreateWeddingProject() {
 
       const project = getCreatedProject(response.data);
 
-      if (!project?.id) {
+      // -----------------------------------------------
+      // VERIFY PROJECT ID
+      // -----------------------------------------------
+
+      if (
+        project.id === null ||
+        project.id === undefined ||
+        project.id === ""
+      ) {
+        console.error(
+          "[CREATE PROJECT] Missing project ID:",
+          response.data
+        );
+
         throw new Error(
-          "Project ត្រូវបានបង្កើត ប៉ុន្តែមិនទទួលបាន Project ID ពី Backend ទេ។"
+          "Backend បានឆ្លើយតប ប៉ុន្តែមិនមាន Project ID ក្នុង Response ទេ។ សូមពិនិត្យ JSON Response។"
         );
       }
+
+      // -----------------------------------------------
+      // SUCCESS
+      // -----------------------------------------------
 
       setCreatedProject(project);
 
@@ -533,19 +608,22 @@ export default function CreateWeddingProject() {
       );
 
     } catch (err) {
-      console.error("Create project error:", err);
+      console.error("[CREATE PROJECT ERROR]", err);
 
-      const detail =
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        err?.message ||
-        "មិនអាចបង្កើត Wedding Project បានទេ។";
+      const status = err?.response?.status;
 
-      setError(
-        typeof detail === "string"
-          ? detail
-          : JSON.stringify(detail)
-      );
+      if (status === 401 || status === 403) {
+        setError(
+          "សិទ្ធិ Admin មិនត្រឹមត្រូវ ឬ Session បានផុតកំណត់។ សូម Login ម្តងទៀត។"
+        );
+      } else if (status === 422) {
+        setError(
+          getErrorMessage(err) +
+          " សូមពិនិត្យទម្រង់ទិន្នន័យដែលផ្ញើទៅ Backend។"
+        );
+      } else {
+        setError(getErrorMessage(err));
+      }
 
     } finally {
       setLoading(false);
@@ -557,30 +635,45 @@ export default function CreateWeddingProject() {
   // ====================================================
 
   const handleOpenInvitation = () => {
-    if (!createdProject?.id) return;
+    if (!createdProject) return;
+
+    const invitationUrl =
+      createdProject.invitation_url;
 
     const slug =
       createdProject.slug ||
       createdProject.project_slug;
 
-    if (slug) {
-      window.open(
-        `/w/${encodeURIComponent(slug)}`,
-        "_blank",
-        "noopener,noreferrer"
-      );
-    } else {
-      setError(
-        "មិនទាន់មាន Invitation URL ឬ Project Slug ពី Backend ទេ។"
-      );
+    let targetUrl = "";
+
+    if (invitationUrl) {
+      targetUrl = invitationUrl.startsWith("http")
+        ? invitationUrl
+        : `${window.location.origin}${invitationUrl.startsWith("/") ? "" : "/"}${invitationUrl}`;
+    } else if (slug) {
+      targetUrl =
+        `${window.location.origin}/w/${encodeURIComponent(slug)}`;
     }
+
+    if (!targetUrl) {
+      setError(
+        "Project ត្រូវបានបង្កើត ប៉ុន្តែមិនទាន់មាន Invitation URL ឬ Slug ពី Backend ទេ។"
+      );
+      return;
+    }
+
+    window.open(
+      targetUrl,
+      "_blank",
+      "noopener,noreferrer"
+    );
   };
 
   // ====================================================
-  // HEADER COMPONENT
+  // PAGE HEADER
   // ====================================================
 
-  const PageHeader = ({ title, subtitle, children }) => (
+  const PageHeader = ({ title, subtitle }) => (
     <Box
       sx={{
         background:
@@ -712,8 +805,6 @@ export default function CreateWeddingProject() {
         >
           {subtitle}
         </Typography>
-
-        {children}
       </Container>
     </Box>
   );
@@ -723,6 +814,14 @@ export default function CreateWeddingProject() {
   // ====================================================
 
   if (createdProject) {
+    const projectId = createdProject.id;
+
+    const groomName =
+      createdProject.groom_name || form.groom_name;
+
+    const brideName =
+      createdProject.bride_name || form.bride_name;
+
     return (
       <Box
         sx={{
@@ -776,7 +875,7 @@ export default function CreateWeddingProject() {
                   </Typography>
 
                   <Typography color={COLORS.muted}>
-                    Project ID: {createdProject.id}
+                    Project ID: {projectId}
                   </Typography>
                 </Box>
               </Stack>
@@ -798,7 +897,11 @@ export default function CreateWeddingProject() {
             )}
 
             {error && (
-              <Alert severity="error" sx={{ mb: 3 }}>
+              <Alert
+                severity="error"
+                sx={{ mb: 3 }}
+                onClose={() => setError("")}
+              >
                 {error}
               </Alert>
             )}
@@ -834,9 +937,7 @@ export default function CreateWeddingProject() {
                   fontWeight={800}
                   color={COLORS.text}
                 >
-                  {createdProject.groom_name || form.groom_name}
-                  {" & "}
-                  {createdProject.bride_name || form.bride_name}
+                  {groomName} & {brideName}
                 </Typography>
 
                 <Typography color={COLORS.muted} sx={{ mt: 1 }}>
@@ -846,6 +947,16 @@ export default function CreateWeddingProject() {
                 <Typography color={COLORS.muted}>
                   {createdProject.venue || form.venue}
                 </Typography>
+
+                {createdProject.slug && (
+                  <Typography
+                    variant="body2"
+                    color={COLORS.muted}
+                    sx={{ mt: 1 }}
+                  >
+                    Slug: {createdProject.slug}
+                  </Typography>
+                )}
               </CardContent>
             </Card>
 
@@ -861,9 +972,7 @@ export default function CreateWeddingProject() {
               របស់ Project នេះ។
             </Typography>
 
-            <ProjectImageManager
-              projectId={createdProject.id}
-            />
+            <ProjectImageManager projectId={projectId} />
 
             <Divider
               sx={{
@@ -945,22 +1054,17 @@ export default function CreateWeddingProject() {
         {error && (
           <Alert
             severity="error"
-            sx={{
-              mb: 3,
-              borderRadius: 2,
-            }}
+            sx={{ mb: 3, borderRadius: 2 }}
+            onClose={() => setError("")}
           >
             {error}
           </Alert>
         )}
 
-        <Box
-          component="form"
-          onSubmit={handleSubmit}
-        >
-          {/* ======================================== */}
-          {/* COUPLE INFORMATION */}
-          {/* ======================================== */}
+        <Box component="form" onSubmit={handleSubmit}>
+          {/* ========================================
+              1. COUPLE INFORMATION
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1000,9 +1104,9 @@ export default function CreateWeddingProject() {
             </Grid>
           </Paper>
 
-          {/* ======================================== */}
-          {/* PARENTS */}
-          {/* ======================================== */}
+          {/* ========================================
+              2. PARENTS
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1016,55 +1120,29 @@ export default function CreateWeddingProject() {
             </SectionTitle>
 
             <Grid container spacing={2}>
-              <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="ឈ្មោះឪពុកកូនកំលោះ"
-                  name="groom_father_name"
-                  value={form.groom_father_name}
-                  onChange={handleChange}
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="ឈ្មោះម្តាយកូនកំលោះ"
-                  name="groom_mother_name"
-                  value={form.groom_mother_name}
-                  onChange={handleChange}
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="ឈ្មោះឪពុកកូនក្រមុំ"
-                  name="bride_father_name"
-                  value={form.bride_father_name}
-                  onChange={handleChange}
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="ឈ្មោះម្តាយកូនក្រមុំ"
-                  name="bride_mother_name"
-                  value={form.bride_mother_name}
-                  onChange={handleChange}
-                  sx={fieldStyle}
-                />
-              </Grid>
+              {[
+                ["ឈ្មោះឪពុកកូនកំលោះ", "groom_father_name"],
+                ["ឈ្មោះម្តាយកូនកំលោះ", "groom_mother_name"],
+                ["ឈ្មោះឪពុកកូនក្រមុំ", "bride_father_name"],
+                ["ឈ្មោះម្តាយកូនក្រមុំ", "bride_mother_name"],
+              ].map(([label, name]) => (
+                <Grid item xs={12} md={6} key={name}>
+                  <TextField
+                    fullWidth
+                    label={label}
+                    name={name}
+                    value={form[name]}
+                    onChange={handleChange}
+                    sx={fieldStyle}
+                  />
+                </Grid>
+              ))}
             </Grid>
           </Paper>
 
-          {/* ======================================== */}
-          {/* WEDDING INFORMATION */}
-          {/* ======================================== */}
+          {/* ========================================
+              3. WEDDING INFORMATION
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1165,9 +1243,9 @@ export default function CreateWeddingProject() {
             </Grid>
           </Paper>
 
-          {/* ======================================== */}
-          {/* EVENTS */}
-          {/* ======================================== */}
+          {/* ========================================
+              4. WEDDING EVENTS
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1189,7 +1267,6 @@ export default function CreateWeddingProject() {
                     border: `1px solid ${COLORS.border}`,
                     borderRadius: 2,
                     boxShadow: "none",
-                    transition: "all 0.2s ease",
 
                     "&:hover": {
                       borderColor: COLORS.gold,
@@ -1216,9 +1293,7 @@ export default function CreateWeddingProject() {
                           type="button"
                           color="error"
                           startIcon={<Delete />}
-                          onClick={() =>
-                            handleRemoveEvent(index)
-                          }
+                          onClick={() => handleRemoveEvent(index)}
                           sx={{
                             textTransform: "none",
                             fontWeight: 700,
@@ -1332,9 +1407,9 @@ export default function CreateWeddingProject() {
             </Button>
           </Paper>
 
-          {/* ======================================== */}
-          {/* MEDIA SETTINGS */}
-          {/* ======================================== */}
+          {/* ========================================
+              5. MEDIA SETTINGS
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1347,72 +1422,35 @@ export default function CreateWeddingProject() {
               ៥. រូបភាព វីដេអូ និងតន្ត្រី
             </SectionTitle>
 
-            <Typography
-              color={COLORS.muted}
-              sx={{ mb: 2 }}
-            >
+            <Typography color={COLORS.muted} sx={{ mb: 2 }}>
               អ្នកអាចដាក់ Image URL នៅទីនេះ ឬបង្កើត Project
               រួច Upload រូបភាពតាម Project Image Manager។
             </Typography>
 
             <Grid container spacing={2}>
-              <Grid item xs={12}>
-                <TextField
-                  fullWidth
-                  label="Cover Image URL"
-                  name="cover_image"
-                  value={form.cover_image}
-                  onChange={handleChange}
-                  placeholder="https://example.com/cover.jpg"
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12}>
-                <TextField
-                  fullWidth
-                  label="Background Image URL"
-                  name="background_image"
-                  value={form.background_image}
-                  onChange={handleChange}
-                  placeholder="https://example.com/background.jpg"
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12}>
-                <TextField
-                  fullWidth
-                  label="Background Video URL"
-                  name="background_video"
-                  value={form.background_video}
-                  onChange={handleChange}
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12}>
-                <TextField
-                  fullWidth
-                  label="Video URL"
-                  name="video_url"
-                  value={form.video_url}
-                  onChange={handleChange}
-                  sx={fieldStyle}
-                />
-              </Grid>
-
-              <Grid item xs={12}>
-                <TextField
-                  fullWidth
-                  label="Background Music URL"
-                  name="music_url"
-                  value={form.music_url}
-                  onChange={handleChange}
-                  placeholder="/media/khmer-wedding-music.mp3"
-                  sx={fieldStyle}
-                />
-              </Grid>
+              {[
+                ["Cover Image URL", "cover_image"],
+                ["Background Image URL", "background_image"],
+                ["Background Video URL", "background_video"],
+                ["Video URL", "video_url"],
+                ["Background Music URL", "music_url"],
+              ].map(([label, name]) => (
+                <Grid item xs={12} key={name}>
+                  <TextField
+                    fullWidth
+                    label={label}
+                    name={name}
+                    value={form[name]}
+                    onChange={handleChange}
+                    placeholder={
+                      name === "music_url"
+                        ? "/media/khmer-wedding-music.mp3"
+                        : "https://example.com/media"
+                    }
+                    sx={fieldStyle}
+                  />
+                </Grid>
+              ))}
 
               <Grid item xs={12}>
                 <Box
@@ -1491,9 +1529,9 @@ export default function CreateWeddingProject() {
             </Grid>
           </Paper>
 
-          {/* ======================================== */}
-          {/* FLOWER SETTINGS */}
-          {/* ======================================== */}
+          {/* ========================================
+              6. FLOWER SETTINGS
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1521,13 +1559,8 @@ export default function CreateWeddingProject() {
                   }
                   sx={fieldStyle}
                 >
-                  <MenuItem value="true">
-                    Enabled
-                  </MenuItem>
-
-                  <MenuItem value="false">
-                    Disabled
-                  </MenuItem>
+                  <MenuItem value="true">Enabled</MenuItem>
+                  <MenuItem value="false">Disabled</MenuItem>
                 </TextField>
               </Grid>
 
@@ -1537,15 +1570,13 @@ export default function CreateWeddingProject() {
                   type="number"
                   label="Flower Count"
                   value={form.flower_count}
+                  inputProps={{ min: 0, max: 100 }}
                   onChange={(e) =>
                     setForm((previous) => ({
                       ...previous,
                       flower_count: Math.max(
                         0,
-                        Math.min(
-                          100,
-                          Number(e.target.value) || 0
-                        )
+                        Math.min(100, Number(e.target.value) || 0)
                       ),
                     }))
                   }
@@ -1555,9 +1586,9 @@ export default function CreateWeddingProject() {
             </Grid>
           </Paper>
 
-          {/* ======================================== */}
-          {/* THEME SETTINGS */}
-          {/* ======================================== */}
+          {/* ========================================
+              7. THEME SETTINGS
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1577,13 +1608,7 @@ export default function CreateWeddingProject() {
                 ["Background Color", "background_color"],
                 ["Text Color", "text_color"],
               ].map(([label, name]) => (
-                <Grid
-                  item
-                  xs={12}
-                  sm={6}
-                  md={3}
-                  key={name}
-                >
+                <Grid item xs={12} sm={6} md={3} key={name}>
                   <TextField
                     fullWidth
                     type="color"
@@ -1593,7 +1618,6 @@ export default function CreateWeddingProject() {
                     onChange={handleChange}
                     sx={{
                       ...fieldStyle,
-
                       "& input": {
                         minHeight: 40,
                         cursor: "pointer",
@@ -1614,21 +1638,10 @@ export default function CreateWeddingProject() {
                   onChange={handleChange}
                   sx={fieldStyle}
                 >
-                  <MenuItem value="Battambang">
-                    Battambang
-                  </MenuItem>
-
-                  <MenuItem value="Moul">
-                    Moul
-                  </MenuItem>
-
-                  <MenuItem value="Kantumruy Pro">
-                    Kantumruy Pro
-                  </MenuItem>
-
-                  <MenuItem value="Playfair Display">
-                    Playfair Display
-                  </MenuItem>
+                  <MenuItem value="Battambang">Battambang</MenuItem>
+                  <MenuItem value="Moul">Moul</MenuItem>
+                  <MenuItem value="Kantumruy Pro">Kantumruy Pro</MenuItem>
+                  <MenuItem value="Playfair Display">Playfair Display</MenuItem>
                 </TextField>
               </Grid>
 
@@ -1642,16 +1655,16 @@ export default function CreateWeddingProject() {
                   onChange={handleChange}
                   sx={fieldStyle}
                 >
-                  <MenuItem value="floral3d">
-                    Khmer Royal Floral 3D
+                  <MenuItem value="khmer">
+                    Khmer Traditional
                   </MenuItem>
 
-                  <MenuItem value="royal">
+                  <MenuItem value="luxury">
                     Khmer Royal Luxury
                   </MenuItem>
 
-                  <MenuItem value="classic">
-                    Khmer Classic
+                  <MenuItem value="modern">
+                    Khmer Modern
                   </MenuItem>
                 </TextField>
               </Grid>
@@ -1666,21 +1679,16 @@ export default function CreateWeddingProject() {
                   onChange={handleChange}
                   sx={fieldStyle}
                 >
-                  <MenuItem value="draft">
-                    Draft
-                  </MenuItem>
-
-                  <MenuItem value="published">
-                    Published
-                  </MenuItem>
+                  <MenuItem value="draft">Draft</MenuItem>
+                  <MenuItem value="published">Published</MenuItem>
                 </TextField>
               </Grid>
             </Grid>
           </Paper>
 
-          {/* ======================================== */}
-          {/* FORM ACTIONS */}
-          {/* ======================================== */}
+          {/* ========================================
+              FORM ACTIONS
+          ======================================== */}
 
           <Paper
             sx={{
@@ -1699,6 +1707,7 @@ export default function CreateWeddingProject() {
                 variant="outlined"
                 onClick={handleBackToProjects}
                 startIcon={<ArrowBack />}
+                disabled={loading}
                 sx={outlineButtonStyle}
               >
                 Cancel
@@ -1710,10 +1719,7 @@ export default function CreateWeddingProject() {
                 disabled={loading}
                 startIcon={
                   loading ? (
-                    <CircularProgress
-                      size={18}
-                      color="inherit"
-                    />
+                    <CircularProgress size={18} color="inherit" />
                   ) : (
                     <Save />
                   )

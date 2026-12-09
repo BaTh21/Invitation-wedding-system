@@ -1,46 +1,32 @@
-
 import asyncio
 
-from app.database import execute, rows_as_dicts
+from app.database import execute, fetch_all
 
 
 async def main():
-    tests = [
-        (
-            "CHECK TABLE",
-            """
-            SELECT name
-            FROM sqlite_master
-            WHERE type = 'table'
-              AND name = 'project_images'
-            """,
-            [],
-        ),
-        (
-            "CHECK COLUMNS",
-            "PRAGMA table_info(project_images)",
-            [],
-        ),
-        (
-            "CHECK DATA",
-            "SELECT * FROM project_images LIMIT 1",
-            [],
-        ),
-        (
-            "CHECK WEDDINGS",
-            "SELECT id FROM weddings LIMIT 5",
-            [],
-        ),
-    ]
+    try:
+        # Test 1: Turso HTTP connection
+        result = await execute("SELECT 1 AS test")
+        print("CONNECTION:", result.rows)
 
-    for title, sql, args in tests:
-        print(f"\n========== {title} ==========")
+        # Test 2: Check project_images columns
+        columns = await fetch_all(
+            "PRAGMA table_info(project_images)"
+        )
 
-        try:
-            result = await execute(sql, args)
-            print(rows_as_dicts(result))
-        except Exception as error:
-            print(f"ERROR: {type(error).__name__}: {error!r}")
+        print("PROJECT_IMAGES COLUMNS:")
+        for column in columns:
+            print(column)
+
+        # Test 3: Test basic table query
+        images = await fetch_all(
+            "SELECT * FROM project_images LIMIT 5"
+        )
+
+        print("PROJECT IMAGES:", images)
+
+    except Exception as error:
+        print("TEST ERROR:", repr(error))
 
 
 if __name__ == "__main__":

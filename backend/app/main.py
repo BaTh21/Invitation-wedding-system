@@ -5,11 +5,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+
 from app.database import (
+    connect_database,
+    close_database,
     init_db,
     execute,
     rows_as_dicts,
 )
+
 from app.security import hash_password
 
 from app.routers import (
@@ -35,8 +39,19 @@ async def lifespan(app: FastAPI):
     print("[STARTUP] Initializing Khmer Wedding API...")
 
     try:
+
         # -------------------------------------------------
-        # 1. Initialize database and run migrations
+        # 1. CONNECT TO TURSO DATABASE
+        # -------------------------------------------------
+
+        print("[STARTUP] Connecting to Turso database...")
+
+        await connect_database()
+
+        print("[STARTUP] Turso database connected successfully.")
+
+        # -------------------------------------------------
+        # 2. INITIALIZE DATABASE AND RUN MIGRATIONS
         # -------------------------------------------------
 
         print("[STARTUP] Initializing database...")
@@ -46,7 +61,7 @@ async def lifespan(app: FastAPI):
         print("[STARTUP] Database initialized successfully.")
 
         # -------------------------------------------------
-        # 2. Validate Admin Environment Settings
+        # 3. VALIDATE ADMIN ENVIRONMENT SETTINGS
         # -------------------------------------------------
 
         admin_email = (
@@ -54,18 +69,22 @@ async def lifespan(app: FastAPI):
         ).lower().strip()
 
         if not admin_email:
+
             raise RuntimeError(
                 "ADMIN_EMAIL is missing in environment settings."
             )
 
         if not settings.admin_password:
+
             raise RuntimeError(
                 "ADMIN_PASSWORD is missing in environment settings."
             )
 
         # -------------------------------------------------
-        # 3. Check Existing Admin
+        # 4. CHECK EXISTING ADMIN
         # -------------------------------------------------
+
+        print("[STARTUP] Checking Super Admin...")
 
         result = await execute(
             """
@@ -80,10 +99,12 @@ async def lifespan(app: FastAPI):
         existing_admin = rows_as_dicts(result)
 
         # -------------------------------------------------
-        # 4. Create Default Admin If Missing
+        # 5. CREATE DEFAULT ADMIN IF MISSING
         # -------------------------------------------------
 
         if not existing_admin:
+
+            print("[STARTUP] Creating Default Super Admin...")
 
             await execute(
                 """
@@ -105,9 +126,17 @@ async def lifespan(app: FastAPI):
             print("[STARTUP] Default Super Admin created.")
 
         else:
+
             print("[STARTUP] Super Admin already exists.")
 
+        # -------------------------------------------------
+        # 6. APPLICATION READY
+        # -------------------------------------------------
+
         print("[STARTUP] Khmer Wedding API is ready.")
+
+        # Application starts accepting requests here.
+        yield
 
     except Exception as exc:
 
@@ -118,9 +147,28 @@ async def lifespan(app: FastAPI):
 
         raise
 
-    yield
+    finally:
 
-    print("[SHUTDOWN] Khmer Wedding API stopped.")
+        # -------------------------------------------------
+        # 7. CLOSE DATABASE CLIENT
+        # -------------------------------------------------
+
+        print("[SHUTDOWN] Closing Turso database connection...")
+
+        try:
+
+            await close_database()
+
+            print("[SHUTDOWN] Turso database connection closed.")
+
+        except Exception as exc:
+
+            print(
+                "[SHUTDOWN ERROR] Database close failed:",
+                repr(exc),
+            )
+
+        print("[SHUTDOWN] Khmer Wedding API stopped.")
 
 
 # =========================================================

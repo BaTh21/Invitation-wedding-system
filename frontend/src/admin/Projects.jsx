@@ -1,7 +1,9 @@
+
 import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -28,6 +30,7 @@ import {
   Stack,
   TextField,
   Typography,
+  MenuItem,
 } from "@mui/material";
 
 import {
@@ -46,6 +49,9 @@ import {
   CalendarMonth,
   People,
   FolderOpen,
+  Image as ImageIcon,
+  OpenInNew,
+  Palette,
 } from "@mui/icons-material";
 
 import { useNavigate } from "react-router-dom";
@@ -54,7 +60,6 @@ import api from "../api";
 
 // ======================================================
 // KHMER ROYAL COLORS
-// MATCH ADMIN DASHBOARD
 // ======================================================
 
 const COLORS = {
@@ -75,13 +80,13 @@ const COLORS = {
 
   border: "rgba(212,175,55,0.35)",
 
-  card: "#FFFFFF",
   green: "#496C52",
   orange: "#A87928",
+  red: "#B42335",
 };
 
 // ======================================================
-// COMMON BUTTON STYLES
+// BUTTON STYLES
 // ======================================================
 
 const primaryButtonStyle = {
@@ -130,7 +135,7 @@ const headerButtonStyle = {
 };
 
 // ======================================================
-// HELPERS
+// DATA HELPERS
 // ======================================================
 
 const getProjects = (response) => {
@@ -142,36 +147,82 @@ const getProjects = (response) => {
     return data.projects;
   }
 
-  if (Array.isArray(data?.data?.projects)) {
-    return data.data.projects;
-  }
-
   if (Array.isArray(data?.items)) {
     return data.items;
   }
 
+  if (Array.isArray(data?.results)) {
+    return data.results;
+  }
+
+  if (Array.isArray(data?.data)) {
+    return data.data;
+  }
+
+  if (Array.isArray(data?.data?.projects)) {
+    return data.data.projects;
+  }
+
+  if (Array.isArray(data?.data?.items)) {
+    return data.data.items;
+  }
+
   return [];
 };
+
+// ------------------------------------------------------
+// PROJECT ID
+// ------------------------------------------------------
+
+const getProjectId = (project) =>
+  project?.id ??
+  project?.wedding_id ??
+  project?.project_id ??
+  null;
+
+// ------------------------------------------------------
+// PROJECT SETTINGS
+// ------------------------------------------------------
 
 const getProjectSettings = (project) => ({
   ...(project?.settings || {}),
   ...(project || {}),
 });
 
+// ------------------------------------------------------
+// COUPLE NAMES
+// ------------------------------------------------------
+
 const getProjectName = (project) => {
   const settings = getProjectSettings(project);
 
   return {
-    groom: settings.groom_name || "Groom",
-    bride: settings.bride_name || "Bride",
+    groom:
+      settings.groom_name ||
+      project?.groom_name ||
+      "Groom",
+
+    bride:
+      settings.bride_name ||
+      project?.bride_name ||
+      "Bride",
   };
 };
+
+// ------------------------------------------------------
+// PROJECT SLUG
+// ------------------------------------------------------
 
 const getInvitationSlug = (project) =>
   project?.slug ||
   project?.project_slug ||
   project?.invitation_slug ||
+  project?.settings?.slug ||
   "";
+
+// ------------------------------------------------------
+// INVITATION URL
+// ------------------------------------------------------
 
 const getInvitationUrl = (project) => {
   const slug = getInvitationSlug(project);
@@ -180,6 +231,170 @@ const getInvitationUrl = (project) => {
 
   return `${window.location.origin}/w/${encodeURIComponent(slug)}`;
 };
+
+// ------------------------------------------------------
+// IMAGE URL
+// ------------------------------------------------------
+
+const getImageUrl = (image) => {
+  if (!image) return "";
+
+  if (typeof image === "string") {
+    return image;
+  }
+
+  return (
+    image.image_url ||
+    image.url ||
+    image.secure_url ||
+    image.src ||
+    ""
+  );
+};
+
+// ------------------------------------------------------
+// PROJECT COVER IMAGE
+// ------------------------------------------------------
+
+const getProjectCover = (project) => {
+  const settings = getProjectSettings(project);
+
+  const directImage =
+    settings.cover_image ||
+    settings.background_image ||
+    settings.groom_image ||
+    settings.bride_image ||
+    "";
+
+  if (directImage) {
+    return getImageUrl(directImage);
+  }
+
+  const images =
+    project?.images ||
+    project?.project_images ||
+    project?.gallery ||
+    project?.settings?.images ||
+    [];
+
+  if (Array.isArray(images) && images.length > 0) {
+    const cover =
+      images.find(
+        (item) =>
+          item?.category === "cover" ||
+          item?.image_type === "cover" ||
+          item?.is_cover === true
+      ) || images[0];
+
+    return getImageUrl(cover);
+  }
+
+  return "";
+};
+
+// ------------------------------------------------------
+// GUEST COUNT
+// ------------------------------------------------------
+
+const getGuestCount = (project) => {
+  const value =
+    project?.guest_count ??
+    project?.guests_count ??
+    project?.total_guests ??
+    project?.guests?.length ??
+    project?.settings?.guest_count;
+
+  const number = Number(value);
+
+  return Number.isFinite(number) && number >= 0
+    ? number
+    : null;
+};
+
+// ------------------------------------------------------
+// STATUS
+// ------------------------------------------------------
+
+const getProjectStatus = (project) => {
+  const status = (
+    project?.status ||
+    project?.settings?.status ||
+    "draft"
+  )
+    .toString()
+    .toLowerCase();
+
+  return status;
+};
+
+const getStatusInfo = (status) => {
+  switch (status) {
+    case "published":
+      return {
+        label: "Published",
+        color: "#27623B",
+        background: "#E1F1E4",
+        icon: <CheckCircle />,
+      };
+
+    case "active":
+      return {
+        label: "Active",
+        color: "#27623B",
+        background: "#E1F1E4",
+        icon: <CheckCircle />,
+      };
+
+    case "completed":
+      return {
+        label: "Completed",
+        color: "#365A78",
+        background: "#E4EEF7",
+        icon: <CheckCircle />,
+      };
+
+    case "archived":
+      return {
+        label: "Archived",
+        color: "#685C68",
+        background: "#EEE9EF",
+        icon: <FolderOpen />,
+      };
+
+    case "draft":
+    default:
+      return {
+        label: "Draft",
+        color: "#8A5A00",
+        background: "#FFF0D5",
+        icon: <Drafts />,
+      };
+  }
+};
+
+// ------------------------------------------------------
+// DATE
+// ------------------------------------------------------
+
+const formatDate = (date) => {
+  if (!date) return "មិនទាន់កំណត់ថ្ងៃ";
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return String(date);
+  }
+
+  return parsed.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+// ------------------------------------------------------
+// ERROR MESSAGE
+// ------------------------------------------------------
 
 const getErrorMessage = (error) => {
   const detail =
@@ -198,30 +413,6 @@ const getErrorMessage = (error) => {
   }
 
   return "មិនអាចដំណើរការបានទេ។ សូមពិនិត្យ Backend API។";
-};
-
-const formatDate = (date) => {
-  if (!date) return "មិនទាន់កំណត់ថ្ងៃ";
-
-  const parsed = new Date(date);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return date;
-  }
-
-  return parsed.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
-
-const getProjectStatus = (project) => {
-  return (
-    project?.status ||
-    project?.settings?.status ||
-    "draft"
-  ).toLowerCase();
 };
 
 // ======================================================
@@ -251,9 +442,7 @@ function SectionTitle({
         <Typography
           variant="h6"
           fontWeight={900}
-          sx={{
-            color: COLORS.burgundy,
-          }}
+          sx={{ color: COLORS.burgundy }}
         >
           {title}
         </Typography>
@@ -385,19 +574,19 @@ function ProjectCard({
   onCopy,
   onManageGuests,
 }) {
+  const [imageError, setImageError] = useState(false);
+
+  const projectId = getProjectId(project);
   const names = getProjectName(project);
   const settings = getProjectSettings(project);
 
-  const image =
-    settings.cover_image ||
-    settings.background_image ||
-    "";
+  const image = getProjectCover(project);
 
   const status = getProjectStatus(project);
-
-  const isPublished = status === "published";
+  const statusInfo = getStatusInfo(status);
 
   const invitationUrl = getInvitationUrl(project);
+  const guestCount = getGuestCount(project);
 
   return (
     <Card
@@ -420,14 +609,15 @@ function ProjectCard({
         },
       }}
     >
-      {/* PROJECT IMAGE */}
+      {/* COVER IMAGE */}
 
-      {image ? (
+      {image && !imageError ? (
         <CardMedia
           component="img"
           height="190"
           image={image}
           alt={`${names.groom} & ${names.bride}`}
+          onError={() => setImageError(true)}
           sx={{
             objectFit: "cover",
             background: COLORS.backgroundLight,
@@ -456,10 +646,17 @@ function ProjectCard({
           >
             KHMER ROYAL WEDDING
           </Typography>
+
+          <Typography
+            variant="caption"
+            sx={{ color: "#E8C77A" }}
+          >
+            Project #{projectId}
+          </Typography>
         </Box>
       )}
 
-      {/* PROJECT CONTENT */}
+      {/* CONTENT */}
 
       <CardContent
         sx={{
@@ -479,24 +676,12 @@ function ProjectCard({
         >
           <Chip
             size="small"
-            label={isPublished ? "Published" : "Draft"}
-            icon={
-              isPublished ? (
-                <CheckCircle />
-              ) : (
-                <Drafts />
-              )
-            }
+            label={statusInfo.label}
+            icon={statusInfo.icon}
             sx={{
               fontWeight: 800,
-
-              color: isPublished
-                ? "#27623B"
-                : "#8A5A00",
-
-              background: isPublished
-                ? "#E1F1E4"
-                : "#FFF0D5",
+              color: statusInfo.color,
+              background: statusInfo.background,
 
               "& .MuiChip-icon": {
                 color: "inherit",
@@ -508,7 +693,7 @@ function ProjectCard({
             variant="caption"
             sx={{ color: COLORS.muted }}
           >
-            ID: {project.id}
+            ID: {projectId}
           </Typography>
         </Stack>
 
@@ -526,7 +711,7 @@ function ProjectCard({
           {names.groom} & {names.bride}
         </Typography>
 
-        {/* WEDDING DATE */}
+        {/* DATE */}
 
         <Stack
           direction="row"
@@ -555,7 +740,7 @@ function ProjectCard({
           direction="row"
           spacing={1}
           alignItems="center"
-          sx={{ mb: 2 }}
+          sx={{ mb: 1 }}
         >
           <LocationOn
             sx={{
@@ -578,6 +763,56 @@ function ProjectCard({
               "មិនទាន់កំណត់ទីតាំង"}
           </Typography>
         </Stack>
+
+        {/* GUEST COUNT */}
+
+        <Stack
+          direction="row"
+          spacing={1}
+          alignItems="center"
+          sx={{ mb: 1 }}
+        >
+          <People
+            sx={{
+              fontSize: 19,
+              color: "#A87928",
+            }}
+          />
+
+          <Typography
+            variant="body2"
+            sx={{ color: COLORS.text }}
+          >
+            {guestCount === null
+              ? "ចំនួនភ្ញៀវមិនទាន់មាន"
+              : `${guestCount.toLocaleString()} Guests`}
+          </Typography>
+        </Stack>
+
+        {/* DESIGN */}
+
+        {settings.design && (
+          <Stack
+            direction="row"
+            spacing={1}
+            alignItems="center"
+            sx={{ mb: 1 }}
+          >
+            <Palette
+              sx={{
+                fontSize: 19,
+                color: "#A87928",
+              }}
+            />
+
+            <Typography
+              variant="body2"
+              sx={{ color: COLORS.text }}
+            >
+              {settings.design}
+            </Typography>
+          </Stack>
+        )}
 
         <Divider
           sx={{
@@ -607,6 +842,7 @@ function ProjectCard({
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
               }}
+              title={invitationUrl}
             >
               {invitationUrl}
             </Typography>
@@ -632,15 +868,11 @@ function ProjectCard({
           }}
         />
 
-        {/* ACTION BUTTONS */}
+        {/* ACTIONS */}
 
         <Stack spacing={1}>
-          <Stack
-            direction="row"
-            spacing={1}
-          >
+          <Stack direction="row" spacing={1}>
             <Button
-              type="button"
               fullWidth
               variant="outlined"
               startIcon={<Edit />}
@@ -651,7 +883,6 @@ function ProjectCard({
             </Button>
 
             <Button
-              type="button"
               fullWidth
               variant="contained"
               startIcon={<Visibility />}
@@ -664,7 +895,6 @@ function ProjectCard({
           </Stack>
 
           <Button
-            type="button"
             fullWidth
             variant="contained"
             startIcon={<People />}
@@ -686,30 +916,18 @@ function ProjectCard({
 
           {invitationUrl && (
             <Button
-              type="button"
               fullWidth
               size="small"
               variant="outlined"
               startIcon={<ContentCopy />}
               onClick={() => onCopy(invitationUrl)}
-              sx={{
-                color: COLORS.burgundy,
-                borderColor: COLORS.border,
-                borderRadius: 2,
-                textTransform: "none",
-
-                "&:hover": {
-                  borderColor: COLORS.gold,
-                  background: "rgba(212,175,55,0.06)",
-                },
-              }}
+              sx={outlineButtonStyle}
             >
               Copy Invitation URL
             </Button>
           )}
 
           <Button
-            type="button"
             fullWidth
             size="small"
             color="error"
@@ -738,6 +956,13 @@ export default function Projects() {
   const navigate = useNavigate();
 
   // ----------------------------------------------------
+  // REQUEST CONTROL
+  // ----------------------------------------------------
+
+  const initialFetchStartedRef = useRef(false);
+  const fetchInProgressRef = useRef(false);
+
+  // ----------------------------------------------------
   // STATES
   // ----------------------------------------------------
 
@@ -751,44 +976,67 @@ export default function Projects() {
   const [success, setSuccess] = useState("");
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const [deleteDialog, setDeleteDialog] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
-
-  // ----------------------------------------------------
-  // BACK TO DASHBOARD
-  // ----------------------------------------------------
-
-  const handleBack = () => {
-    navigate("/admin/dashboard");
-  };
 
   // ----------------------------------------------------
   // FETCH PROJECTS
   // ----------------------------------------------------
 
   const fetchProjects = useCallback(async () => {
+    // Prevent overlapping requests.
+    if (fetchInProgressRef.current) {
+      console.log(
+        "[PROJECT FETCH SKIPPED] Request already running."
+      );
+      return;
+    }
+
+    fetchInProgressRef.current = true;
+
     setLoading(true);
     setError("");
+
+    const startedAt = performance.now();
+
+    console.log("[PROJECT FETCH START]");
 
     try {
       const response = await api.get("/projects/");
 
+      const responseData = response?.data ?? response;
       const list = getProjects(response);
 
-      const responseData = response?.data ?? response;
+      const duration = Math.round(
+        performance.now() - startedAt
+      );
+
+      console.log("[PROJECT API DATA]", {
+        total: list.length,
+        duration: `${duration} ms`,
+        projects: list,
+      });
 
       setProjects(list);
 
+      const apiTotal =
+        responseData?.total ??
+        responseData?.data?.total;
+
       setTotal(
-        Number(
-          responseData?.total ??
-          responseData?.data?.total ??
-          list.length
-        )
+        Number.isFinite(Number(apiTotal))
+          ? Number(apiTotal)
+          : list.length
       );
+
     } catch (err) {
-      console.error("Fetch projects error:", err);
+      console.error("[PROJECT FETCH ERROR]", {
+        status: err?.response?.status,
+        message: err?.message,
+        detail: err?.response?.data?.detail,
+      });
 
       const status = err?.response?.status;
 
@@ -803,47 +1051,69 @@ export default function Projects() {
       }
 
       setError(getErrorMessage(err));
+
     } finally {
+      fetchInProgressRef.current = false;
       setLoading(false);
+
+      console.log("[PROJECT FETCH FINISHED]", {
+        duration: `${Math.round(
+          performance.now() - startedAt
+        )} ms`,
+      });
     }
   }, [navigate]);
 
+  // ----------------------------------------------------
+  // INITIAL LOAD
+  // ----------------------------------------------------
+
   useEffect(() => {
+    if (initialFetchStartedRef.current) {
+      console.log("[PROJECT INITIAL FETCH SKIPPED]");
+      return;
+    }
+
+    initialFetchStartedRef.current = true;
+
     fetchProjects();
   }, [fetchProjects]);
 
   // ----------------------------------------------------
-  // PROJECT STATISTICS
+  // STATISTICS
   // ----------------------------------------------------
 
   const publishedCount = useMemo(
     () =>
-      projects.filter(
-        (item) => getProjectStatus(item) === "published"
+      projects.filter((item) =>
+        ["published", "active"].includes(
+          getProjectStatus(item)
+        )
       ).length,
     [projects]
   );
 
   const draftCount = useMemo(
     () =>
-      projects.filter(
-        (item) => getProjectStatus(item) !== "published"
+      projects.filter((item) =>
+        ["draft", "pending"].includes(
+          getProjectStatus(item)
+        )
       ).length,
     [projects]
   );
 
   // ----------------------------------------------------
-  // SEARCH
+  // SEARCH + STATUS FILTER
   // ----------------------------------------------------
 
   const filteredProjects = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    if (!keyword) return projects;
-
     return projects.filter((project) => {
       const settings = getProjectSettings(project);
       const names = getProjectName(project);
+      const status = getProjectStatus(project);
 
       const searchable = [
         names.groom,
@@ -854,42 +1124,55 @@ export default function Projects() {
         project.project_slug,
         project.invitation_slug,
         project.id,
+        project.wedding_id,
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
 
-      return searchable.includes(keyword);
+      const matchesSearch =
+        !keyword || searchable.includes(keyword);
+
+      const matchesStatus =
+        statusFilter === "all" ||
+        status === statusFilter;
+
+      return matchesSearch && matchesStatus;
     });
-  }, [projects, search]);
+  }, [projects, search, statusFilter]);
 
   // ----------------------------------------------------
-  // CREATE PROJECT
+  // NAVIGATION
   // ----------------------------------------------------
+
+  const handleBack = () => {
+    navigate("/admin/dashboard");
+  };
 
   const handleCreate = () => {
     navigate("/admin/projects/create");
   };
 
-  // ----------------------------------------------------
-  // EDIT PROJECT
-  // ----------------------------------------------------
-
   const handleEdit = (project) => {
-    navigate(`/admin/projects/${project.id}/edit`);
-  };
+    const id = getProjectId(project);
 
-  // ----------------------------------------------------
-  // MANAGE GUESTS
-  // ----------------------------------------------------
-
-  const handleManageGuests = (project) => {
-    if (!project?.id) {
+    if (!id) {
       setError("មិនអាចរកឃើញ Project ID បានទេ។");
       return;
     }
 
-    navigate(`/admin/projects/${project.id}/guests`);
+    navigate(`/admin/projects/${id}/edit`);
+  };
+
+  const handleManageGuests = (project) => {
+    const id = getProjectId(project);
+
+    if (!id) {
+      setError("មិនអាចរកឃើញ Project ID បានទេ។");
+      return;
+    }
+
+    navigate(`/admin/projects/${id}/guests`);
   };
 
   // ----------------------------------------------------
@@ -903,7 +1186,6 @@ export default function Projects() {
       setError(
         "Project នេះមិនទាន់មាន Invitation Slug ទេ។"
       );
-
       return;
     }
 
@@ -920,7 +1202,11 @@ export default function Projects() {
 
   const handleCopy = async (url) => {
     try {
-      await navigator.clipboard.writeText(url);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
 
       setSuccess(
         "បាន Copy Invitation URL ដោយជោគជ័យ។"
@@ -928,10 +1214,10 @@ export default function Projects() {
 
       setError("");
     } catch (err) {
-      console.error("Copy URL error:", err);
+      console.error("[COPY URL ERROR]", err);
 
       setError(
-        "មិនអាច Copy URL បានទេ។ សូមសាកល្បងម្តងទៀត។"
+        "មិនអាច Copy URL បានទេ។ សូមប្រើ Browser ដែលគាំទ្រ Clipboard ឬ HTTPS។"
       );
     }
   };
@@ -943,6 +1229,8 @@ export default function Projects() {
   const handleAskDelete = (project) => {
     setSelectedProject(project);
     setDeleteDialog(true);
+    setError("");
+    setSuccess("");
   };
 
   const handleCloseDelete = () => {
@@ -957,7 +1245,9 @@ export default function Projects() {
   // ----------------------------------------------------
 
   const handleDelete = async () => {
-    if (!selectedProject?.id) return;
+    const id = getProjectId(selectedProject);
+
+    if (!id || deleting) return;
 
     setDeleting(true);
     setError("");
@@ -965,12 +1255,13 @@ export default function Projects() {
 
     try {
       await api.delete(
-        `/projects/${selectedProject.id}`
+        `/projects/${encodeURIComponent(id)}`
       );
 
       setProjects((previous) =>
         previous.filter(
-          (item) => item.id !== selectedProject.id
+          (item) =>
+            String(getProjectId(item)) !== String(id)
         )
       );
 
@@ -984,10 +1275,12 @@ export default function Projects() {
 
       setDeleteDialog(false);
       setSelectedProject(null);
+
     } catch (err) {
-      console.error("Delete project error:", err);
+      console.error("[DELETE PROJECT ERROR]", err);
 
       setError(getErrorMessage(err));
+
     } finally {
       setDeleting(false);
     }
@@ -1005,34 +1298,20 @@ export default function Projects() {
         pb: 5,
       }}
     >
-      {/* =================================================
-          TOP HEADER
-      ================================================= */}
+      {/* HEADER */}
 
       <Box
         sx={{
           background:
             "linear-gradient(135deg, #1A0911 0%, #650F22 65%, #8B1735 100%)",
-
           color: "#FFFFFF",
-
-          px: {
-            xs: 2,
-            md: 4,
-          },
-
-          py: {
-            xs: 3,
-            md: 4,
-          },
-
+          px: { xs: 2, md: 4 },
+          py: { xs: 3, md: 4 },
           borderBottom: `3px solid ${COLORS.gold}`,
         }}
       >
         <Container maxWidth="xl">
           <Stack spacing={2}>
-            {/* HEADER ACTIONS */}
-
             <Stack
               direction={{
                 xs: "column",
@@ -1045,8 +1324,6 @@ export default function Projects() {
               }}
               spacing={2}
             >
-              {/* BRAND */}
-
               <Stack
                 direction="row"
                 spacing={2}
@@ -1068,9 +1345,7 @@ export default function Projects() {
                   <Typography
                     variant="h5"
                     fontWeight={900}
-                    sx={{
-                      color: "#FFF5E1",
-                    }}
+                    sx={{ color: "#FFF5E1" }}
                   >
                     Khmer Wedding Admin
                   </Typography>
@@ -1087,8 +1362,6 @@ export default function Projects() {
                 </Box>
               </Stack>
 
-              {/* HEADER BUTTONS */}
-
               <Stack
                 direction={{
                   xs: "column",
@@ -1098,10 +1371,7 @@ export default function Projects() {
                 flexWrap="wrap"
                 useFlexGap
               >
-                {/* ONLY ONE BACK BUTTON */}
-
                 <Button
-                  type="button"
                   variant="outlined"
                   startIcon={<ArrowBack />}
                   onClick={handleBack}
@@ -1111,7 +1381,6 @@ export default function Projects() {
                 </Button>
 
                 <Button
-                  type="button"
                   variant="outlined"
                   startIcon={
                     loading ? (
@@ -1131,7 +1400,6 @@ export default function Projects() {
                 </Button>
 
                 <Button
-                  type="button"
                   variant="contained"
                   startIcon={<Add />}
                   onClick={handleCreate}
@@ -1159,8 +1427,6 @@ export default function Projects() {
               }}
             />
 
-            {/* PAGE TITLE */}
-
             <Typography
               variant="h4"
               fontWeight={900}
@@ -1177,36 +1443,26 @@ export default function Projects() {
 
             <Typography
               variant="body1"
-              sx={{
-                color: "#E8C77A",
-              }}
+              sx={{ color: "#E8C77A" }}
             >
-              គ្រប់គ្រងគម្រោងអាពាហ៍ពិពាហ៍ Khmer Royal Luxury
-              ទាំងអស់នៅក្នុងប្រព័ន្ធ។
+              គ្រប់គ្រងគម្រោងអាពាហ៍ពិពាហ៍ Khmer Royal Luxury ទាំងអស់។
             </Typography>
           </Stack>
         </Container>
       </Box>
 
-      {/* =================================================
-          MAIN CONTENT
-      ================================================= */}
+      {/* MAIN CONTENT */}
 
       <Container
         maxWidth="xl"
-        sx={{
-          mt: 3,
-        }}
+        sx={{ mt: 3 }}
       >
         {/* ALERTS */}
 
         {error && (
           <Alert
             severity="error"
-            sx={{
-              mb: 2,
-              borderRadius: 2,
-            }}
+            sx={{ mb: 2, borderRadius: 2 }}
             onClose={() => setError("")}
           >
             {error}
@@ -1216,17 +1472,14 @@ export default function Projects() {
         {success && (
           <Alert
             severity="success"
-            sx={{
-              mb: 2,
-              borderRadius: 2,
-            }}
+            sx={{ mb: 2, borderRadius: 2 }}
             onClose={() => setSuccess("")}
           >
             {success}
           </Alert>
         )}
 
-        {/* PROJECT OVERVIEW */}
+        {/* OVERVIEW */}
 
         <SectionTitle
           title="Project Overview"
@@ -1295,49 +1548,96 @@ export default function Projects() {
           }
         />
 
-        {/* SEARCH */}
+        {/* SEARCH + FILTER */}
 
-        <TextField
-          fullWidth
-          placeholder="ស្វែងរកឈ្មោះកូនកំលោះ កូនក្រមុំ ឬទីតាំង..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          sx={{
-            mb: 3,
+        <Grid
+          container
+          spacing={2}
+          sx={{ mb: 3 }}
+        >
+          <Grid item xs={12} md={8}>
+            <TextField
+              fullWidth
+              placeholder="ស្វែងរកឈ្មោះកូនកំលោះ កូនក្រមុំ ឬទីតាំង..."
+              value={search}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  color: COLORS.text,
+                  background: COLORS.cream,
+                  borderRadius: 2,
 
-            "& .MuiOutlinedInput-root": {
-              color: COLORS.text,
-              background: COLORS.cream,
-              borderRadius: 2,
+                  "& fieldset": {
+                    borderColor: COLORS.border,
+                  },
 
-              "& fieldset": {
-                borderColor: COLORS.border,
-              },
+                  "&:hover fieldset": {
+                    borderColor: COLORS.gold,
+                  },
 
-              "&:hover fieldset": {
-                borderColor: COLORS.gold,
-              },
+                  "&.Mui-focused fieldset": {
+                    borderColor: COLORS.burgundy,
+                  },
+                },
+              }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search
+                      sx={{ color: COLORS.burgundy }}
+                    />
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </Grid>
 
-              "&.Mui-focused fieldset": {
-                borderColor: COLORS.burgundy,
-              },
-            },
+          <Grid item xs={12} md={4}>
+            <TextField
+              select
+              fullWidth
+              label="Filter Project Status"
+              value={statusFilter}
+              onChange={(event) =>
+                setStatusFilter(event.target.value)
+              }
+              sx={{
+                background: COLORS.cream,
+                borderRadius: 2,
 
-            "& input::placeholder": {
-              color: COLORS.muted,
-              opacity: 0.8,
-            },
-          }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <Search
-                  sx={{ color: COLORS.burgundy }}
-                />
-              </InputAdornment>
-            ),
-          }}
-        />
+                "& .MuiOutlinedInput-notchedOutline": {
+                  borderColor: COLORS.border,
+                },
+              }}
+            >
+              <MenuItem value="all">
+                All Projects
+              </MenuItem>
+
+              <MenuItem value="published">
+                Published
+              </MenuItem>
+
+              <MenuItem value="draft">
+                Draft
+              </MenuItem>
+
+              <MenuItem value="active">
+                Active
+              </MenuItem>
+
+              <MenuItem value="completed">
+                Completed
+              </MenuItem>
+
+              <MenuItem value="archived">
+                Archived
+              </MenuItem>
+            </TextField>
+          </Grid>
+        </Grid>
 
         {/* PROJECT LIST */}
 
@@ -1353,9 +1653,7 @@ export default function Projects() {
             }}
           >
             <CircularProgress
-              sx={{
-                color: COLORS.burgundy,
-              }}
+              sx={{ color: COLORS.burgundy }}
             />
 
             <Typography
@@ -1371,10 +1669,7 @@ export default function Projects() {
           <Paper
             elevation={0}
             sx={{
-              p: {
-                xs: 3,
-                md: 5,
-              },
+              p: { xs: 3, md: 5 },
               textAlign: "center",
               background: COLORS.cream,
               border: `1px dashed ${COLORS.border}`,
@@ -1397,12 +1692,10 @@ export default function Projects() {
             <Typography
               variant="h6"
               fontWeight={900}
-              sx={{
-                color: COLORS.burgundy,
-              }}
+              sx={{ color: COLORS.burgundy }}
             >
-              {search
-                ? "មិនមាន Project ដែលត្រូវនឹងការស្វែងរកទេ"
+              {search || statusFilter !== "all"
+                ? "មិនមាន Project ដែលត្រូវនឹងលក្ខខណ្ឌទេ"
                 : "មិនទាន់មាន Wedding Project"}
             </Typography>
 
@@ -1414,14 +1707,13 @@ export default function Projects() {
                 color: COLORS.muted,
               }}
             >
-              {search
-                ? "សូមសាកល្បងពាក្យស្វែងរកផ្សេង។"
-                : "ចាប់ផ្តើមបង្កើតគម្រោងអាពាហ៍ពិពាហ៍ថ្មីរបស់អ្នក។"}
+              {search || statusFilter !== "all"
+                ? "សូមប្តូរពាក្យស្វែងរក ឬ Filter។"
+                : "ចាប់ផ្តើមបង្កើតគម្រោងអាពាហ៍ពិពាហ៍ថ្មី។"}
             </Typography>
 
-            {!search && (
+            {!search && statusFilter === "all" && (
               <Button
-                type="button"
                 variant="contained"
                 startIcon={<Add />}
                 onClick={handleCreate}
@@ -1433,8 +1725,6 @@ export default function Projects() {
           </Paper>
         ) : (
           <>
-            {/* PROJECT COUNT */}
-
             <Stack
               direction="row"
               justifyContent="space-between"
@@ -1443,9 +1733,7 @@ export default function Projects() {
             >
               <Typography
                 variant="body2"
-                sx={{
-                  color: COLORS.muted,
-                }}
+                sx={{ color: COLORS.muted }}
               >
                 បង្ហាញ{" "}
                 <Box
@@ -1471,19 +1759,21 @@ export default function Projects() {
               </Typography>
             </Stack>
 
-            {/* PROJECT GRID */}
-
             <Grid
               container
               spacing={3}
             >
-              {filteredProjects.map((project) => (
+              {filteredProjects.map((project, index) => (
                 <Grid
                   item
                   xs={12}
                   sm={6}
                   lg={4}
-                  key={project.id}
+                  key={
+                    getProjectId(project) ??
+                    project.slug ??
+                    index
+                  }
                 >
                   <ProjectCard
                     project={project}
@@ -1512,9 +1802,7 @@ export default function Projects() {
           <Typography
             variant="body2"
             fontWeight={800}
-            sx={{
-              color: COLORS.burgundy,
-            }}
+            sx={{ color: COLORS.burgundy }}
           >
             MOK KOLSAMBATH copyright © 2026. All rights reserved.
           </Typography>
@@ -1532,9 +1820,7 @@ export default function Projects() {
         </Box>
       </Container>
 
-      {/* =================================================
-          DELETE CONFIRMATION DIALOG
-      ================================================= */}
+      {/* DELETE CONFIRMATION */}
 
       <Dialog
         open={deleteDialog}
@@ -1561,12 +1847,9 @@ export default function Projects() {
 
         <DialogContent>
           <DialogContentText
-            sx={{
-              color: COLORS.muted,
-            }}
+            sx={{ color: COLORS.muted }}
           >
             តើអ្នកពិតជាចង់លុប Wedding Project នេះមែនទេ?
-            <br />
             សកម្មភាពនេះអាចធ្វើឱ្យទិន្នន័យ Project ត្រូវបានបាត់បង់។
           </DialogContentText>
 
@@ -1582,9 +1865,7 @@ export default function Projects() {
             >
               <Typography
                 fontWeight={900}
-                sx={{
-                  color: COLORS.burgundy,
-                }}
+                sx={{ color: COLORS.burgundy }}
               >
                 {getProjectName(selectedProject).groom}
                 {" & "}
@@ -1593,11 +1874,9 @@ export default function Projects() {
 
               <Typography
                 variant="caption"
-                sx={{
-                  color: COLORS.muted,
-                }}
+                sx={{ color: COLORS.muted }}
               >
-                Project ID: {selectedProject.id}
+                Project ID: {getProjectId(selectedProject)}
               </Typography>
             </Box>
           )}
@@ -1605,7 +1884,6 @@ export default function Projects() {
 
         <DialogActions sx={{ p: 2 }}>
           <Button
-            type="button"
             onClick={handleCloseDelete}
             disabled={deleting}
             sx={{
@@ -1618,7 +1896,6 @@ export default function Projects() {
           </Button>
 
           <Button
-            type="button"
             onClick={handleDelete}
             color="error"
             variant="contained"

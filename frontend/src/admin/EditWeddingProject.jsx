@@ -111,6 +111,13 @@ const createEmptyEvent = () => ({
 // HELPERS
 // ======================================================
 
+// Convert null / undefined to empty string.
+// Prevents: Cannot read properties of null (reading 'trim')
+
+const safeText = (value) => {
+  return String(value ?? "").trim();
+};
+
 const getProject = (response) => {
   const data = response?.data ?? response;
 
@@ -311,6 +318,7 @@ export default function EditWeddingProject() {
 
     try {
       const response = await api.get(`/projects/id/${id}`);
+
       const projectData = getProject(response);
       const settings = getProjectSettings(projectData);
 
@@ -320,31 +328,33 @@ export default function EditWeddingProject() {
         ...initialForm,
         ...settings,
 
-        groom_name: settings.groom_name || "",
-        bride_name: settings.bride_name || "",
+        groom_name: settings.groom_name ?? "",
+        bride_name: settings.bride_name ?? "",
 
-        groom_father_name: settings.groom_father_name || "",
-        groom_mother_name: settings.groom_mother_name || "",
-        bride_father_name: settings.bride_father_name || "",
-        bride_mother_name: settings.bride_mother_name || "",
+        groom_father_name: settings.groom_father_name ?? "",
+        groom_mother_name: settings.groom_mother_name ?? "",
+        bride_father_name: settings.bride_father_name ?? "",
+        bride_mother_name: settings.bride_mother_name ?? "",
 
-        wedding_date: settings.wedding_date || "",
-        wedding_time: settings.wedding_time || "",
+        wedding_date: settings.wedding_date ?? "",
+        wedding_time: settings.wedding_time ?? "",
 
-        venue: settings.venue || "",
-        address: settings.address || "",
-        map_url: settings.map_url || "",
-        phone: settings.phone || "",
-        message: settings.message || "",
+        venue: settings.venue ?? "",
+        address: settings.address ?? "",
+        map_url: settings.map_url ?? "",
+        phone: settings.phone ?? "",
+        message: settings.message ?? "",
 
-        cover_image: settings.cover_image || "",
-        background_image: settings.background_image || "",
+        cover_image: settings.cover_image ?? "",
+        background_image: settings.background_image ?? "",
 
         background_video:
-          settings.background_video || settings.video_url || "",
+          settings.background_video ??
+          settings.video_url ??
+          "",
 
-        video_url: settings.video_url || "",
-        music_url: settings.music_url || "",
+        video_url: settings.video_url ?? "",
+        music_url: settings.music_url ?? "",
 
         primary_color: settings.primary_color || "#650F22",
         secondary_color: settings.secondary_color || "#D4AF37",
@@ -352,7 +362,9 @@ export default function EditWeddingProject() {
         text_color: settings.text_color || "#FFF5E1",
         font_family: settings.font_family || "Battambang",
 
-        overlay_opacity: Number(settings.overlay_opacity ?? 0.25),
+        overlay_opacity: Number(
+          settings.overlay_opacity ?? 0.25
+        ),
 
         video_opacity: Number(
           settings.video_opacity ??
@@ -360,7 +372,8 @@ export default function EditWeddingProject() {
           0.25
         ),
 
-        background_position: settings.background_position || "center",
+        background_position:
+          settings.background_position || "center",
 
         flower_enabled:
           settings.flower_enabled ??
@@ -368,7 +381,9 @@ export default function EditWeddingProject() {
           true,
 
         flower_count: Number(
-          settings.flower_count ?? settings.flower_density ?? 20
+          settings.flower_count ??
+          settings.flower_density ??
+          20
         ),
 
         flower_animation:
@@ -379,12 +394,24 @@ export default function EditWeddingProject() {
         flower_color: settings.flower_color || "#D4AF37",
 
         flower_density: Number(
-          settings.flower_density ?? settings.flower_count ?? 20
+          settings.flower_density ??
+          settings.flower_count ??
+          20
         ),
 
-        design: projectData.design || settings.design || "floral3d",
-        status: projectData.status || settings.status || "draft",
+        design:
+          projectData.design ||
+          settings.design ||
+          "floral3d",
+
+        status:
+          projectData.status ||
+          settings.status ||
+          "draft",
       });
+
+      // Normalize project events.
+      // Every text field is converted from null to "".
 
       const projectEvents = Array.isArray(projectData.events)
         ? projectData.events
@@ -392,14 +419,31 @@ export default function EditWeddingProject() {
           ? settings.events
           : [];
 
+      const normalizedEvents = projectEvents
+        .filter(
+          (item) =>
+            item !== null &&
+            typeof item === "object" &&
+            !Array.isArray(item)
+        )
+        .map((item, index) => ({
+          ...createEmptyEvent(),
+          ...item,
+
+          title: item.title ?? "",
+          event_date: item.event_date ?? "",
+
+          time: item.time ?? item.event_time ?? "",
+
+          location: item.location ?? "",
+          description: item.description ?? "",
+
+          sort_order: item.sort_order ?? index,
+        }));
+
       setEvents(
-        projectEvents.length
-          ? projectEvents.map((item, index) => ({
-              ...createEmptyEvent(),
-              ...item,
-              time: item.time || item.event_time || "",
-              sort_order: item.sort_order ?? index,
-            }))
+        normalizedEvents.length
+          ? normalizedEvents
           : [createEmptyEvent()]
       );
     } catch (err) {
@@ -423,14 +467,14 @@ export default function EditWeddingProject() {
 
     setForm((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: value ?? "",
     }));
   };
 
   const handleBooleanChange = (name, value) => {
     setForm((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: Boolean(value),
     }));
   };
 
@@ -442,7 +486,11 @@ export default function EditWeddingProject() {
     setEvents((previous) =>
       previous.map((item, itemIndex) =>
         itemIndex === index
-          ? { ...item, [field]: value }
+          ? {
+              ...createEmptyEvent(),
+              ...item,
+              [field]: value ?? "",
+            }
           : item
       )
     );
@@ -469,19 +517,19 @@ export default function EditWeddingProject() {
   // ====================================================
 
   const validateForm = () => {
-    if (!form.groom_name.trim()) {
+    if (!safeText(form.groom_name)) {
       return "សូមបញ្ចូលឈ្មោះកូនកំលោះ។";
     }
 
-    if (!form.bride_name.trim()) {
+    if (!safeText(form.bride_name)) {
       return "សូមបញ្ចូលឈ្មោះកូនក្រមុំ។";
     }
 
-    if (!form.wedding_date) {
+    if (!safeText(form.wedding_date)) {
       return "សូមជ្រើសរើសថ្ងៃរៀបការ។";
     }
 
-    if (!form.venue.trim()) {
+    if (!safeText(form.venue)) {
       return "សូមបញ្ចូលទីតាំងរៀបការ។";
     }
 
@@ -494,6 +542,8 @@ export default function EditWeddingProject() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (saving) return;
 
     setError("");
     setSuccess("");
@@ -508,8 +558,11 @@ export default function EditWeddingProject() {
     setSaving(true);
 
     try {
-      const clean = (value) =>
-        typeof value === "string" ? value.trim() : value;
+      const clean = safeText;
+
+      // -----------------------------------------------
+      // PROJECT SETTINGS
+      // -----------------------------------------------
 
       const settings = {
         groom_name: clean(form.groom_name),
@@ -520,8 +573,8 @@ export default function EditWeddingProject() {
         bride_father_name: clean(form.bride_father_name),
         bride_mother_name: clean(form.bride_mother_name),
 
-        wedding_date: form.wedding_date,
-        wedding_time: form.wedding_time,
+        wedding_date: clean(form.wedding_date),
+        wedding_time: clean(form.wedding_time),
 
         venue: clean(form.venue),
         address: clean(form.address),
@@ -533,75 +586,124 @@ export default function EditWeddingProject() {
         background_image: clean(form.background_image),
 
         background_video:
-          clean(form.background_video) || clean(form.video_url),
+          clean(form.background_video) ||
+          clean(form.video_url),
 
         video_url: clean(form.video_url),
         music_url: clean(form.music_url),
 
-        primary_color: form.primary_color,
-        secondary_color: form.secondary_color,
-        background_color: form.background_color,
-        text_color: form.text_color,
-        font_family: form.font_family,
+        primary_color: clean(form.primary_color),
+        secondary_color: clean(form.secondary_color),
+        background_color: clean(form.background_color),
+        text_color: clean(form.text_color),
+        font_family: clean(form.font_family),
 
-        overlay_opacity: Number(form.overlay_opacity),
-        video_opacity: Number(form.video_opacity),
-        background_position: form.background_position,
+        overlay_opacity: Number(
+          form.overlay_opacity ?? 0.25
+        ),
+
+        video_opacity: Number(
+          form.video_opacity ?? 0.25
+        ),
+
+        background_position:
+          clean(form.background_position) || "center",
 
         flower_enabled: Boolean(form.flower_enabled),
-        flower_count: Number(form.flower_count),
+
+        flower_count: Number(form.flower_count ?? 20),
+
         flower_animation: Boolean(form.flower_animation),
-        flower_color: form.flower_color,
-        flower_density: Number(form.flower_density),
+
+        flower_color:
+          clean(form.flower_color) || "#D4AF37",
+
+        flower_density: Number(form.flower_density ?? 20),
       };
 
-      const projectEvents = events
+      // -----------------------------------------------
+      // NORMALIZE EVENTS
+      // -----------------------------------------------
+
+      const projectEvents = (
+        Array.isArray(events) ? events : []
+      )
         .filter(
           (item) =>
-            item.title.trim() ||
-            item.event_date ||
-            item.time ||
-            item.location.trim() ||
-            item.description.trim()
+            item !== null &&
+            typeof item === "object" &&
+            !Array.isArray(item)
         )
+        .filter((item) => {
+          return (
+            clean(item.title) ||
+            clean(item.event_date) ||
+            clean(item.time) ||
+            clean(item.location) ||
+            clean(item.description)
+          );
+        })
         .map((item, index) => ({
-          title: item.title.trim(),
-          event_date: item.event_date,
-          time: item.time,
-          location: item.location.trim(),
-          description: item.description.trim(),
+          title: clean(item.title),
+
+          event_date: clean(item.event_date),
+
+          time: clean(item.time),
+
+          location: clean(item.location),
+
+          description: clean(item.description),
+
           sort_order: index,
         }));
+
+      // -----------------------------------------------
+      // FINAL PAYLOAD
+      // -----------------------------------------------
 
       const payload = {
         groom_name: clean(form.groom_name),
         bride_name: clean(form.bride_name),
 
-        wedding_date: form.wedding_date,
-        wedding_time: form.wedding_time,
+        wedding_date: clean(form.wedding_date),
+        wedding_time: clean(form.wedding_time),
 
         venue: clean(form.venue),
         address: clean(form.address),
 
-        design: form.design,
-        status: form.status,
+        design: clean(form.design) || "floral3d",
+        status: clean(form.status) || "draft",
 
         settings,
         events: projectEvents,
       };
 
-      const response = await api.put(`/projects/${id}`, payload);
+      console.log("[UPDATE PROJECT PAYLOAD]", payload);
+
+      // -----------------------------------------------
+      // UPDATE API
+      // -----------------------------------------------
+
+      const response = await api.put(
+        `/projects/${id}`,
+        payload
+      );
+
       const updatedProject = getProject(response);
 
       setProject((previous) => ({
-        ...previous,
+        ...(previous || {}),
         ...updatedProject,
-        id: updatedProject?.id || previous?.id || id,
+        id: updatedProject?.id || project?.id || id,
       }));
 
-      setSuccess("បានរក្សាទុកការកែប្រែ Wedding Project ដោយជោគជ័យ។");
+      setSuccess(
+        "បានរក្សាទុកការកែប្រែ Wedding Project ដោយជោគជ័យ។"
+      );
+
     } catch (err) {
       console.error("Update project error:", err);
+
       setError(getErrorMessage(err));
     } finally {
       setSaving(false);
@@ -622,7 +724,9 @@ export default function EditWeddingProject() {
       project?.project_slug;
 
     if (!slug) {
-      setError("Project នេះមិនទាន់មាន Invitation Slug ទេ។");
+      setError(
+        "Project នេះមិនទាន់មាន Invitation Slug ទេ។"
+      );
       return;
     }
 
@@ -651,7 +755,10 @@ export default function EditWeddingProject() {
         <Stack alignItems="center" spacing={2}>
           <CircularProgress sx={{ color: COLORS.gold }} />
 
-          <Typography color={COLORS.burgundy} fontWeight={600}>
+          <Typography
+            color={COLORS.burgundy}
+            fontWeight={600}
+          >
             កំពុងទាញយក Wedding Project...
           </Typography>
         </Stack>
@@ -863,7 +970,7 @@ export default function EditWeddingProject() {
                     required
                     label="ឈ្មោះកូនកំលោះ"
                     name="groom_name"
-                    value={form.groom_name}
+                    value={form.groom_name ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -875,7 +982,7 @@ export default function EditWeddingProject() {
                     required
                     label="ឈ្មោះកូនក្រមុំ"
                     name="bride_name"
-                    value={form.bride_name}
+                    value={form.bride_name ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -902,7 +1009,7 @@ export default function EditWeddingProject() {
                       fullWidth
                       label={label}
                       name={name}
-                      value={form[name]}
+                      value={form[name] ?? ""}
                       onChange={handleChange}
                       sx={fieldStyle}
                     />
@@ -926,7 +1033,7 @@ export default function EditWeddingProject() {
                     type="date"
                     label="ថ្ងៃរៀបការ"
                     name="wedding_date"
-                    value={form.wedding_date}
+                    value={form.wedding_date ?? ""}
                     onChange={handleChange}
                     InputLabelProps={{ shrink: true }}
                     sx={fieldStyle}
@@ -939,7 +1046,7 @@ export default function EditWeddingProject() {
                     type="time"
                     label="ម៉ោងរៀបការ"
                     name="wedding_time"
-                    value={form.wedding_time}
+                    value={form.wedding_time ?? ""}
                     onChange={handleChange}
                     InputLabelProps={{ shrink: true }}
                     sx={fieldStyle}
@@ -952,7 +1059,7 @@ export default function EditWeddingProject() {
                     required
                     label="ទីតាំងរៀបការ"
                     name="venue"
-                    value={form.venue}
+                    value={form.venue ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -963,7 +1070,7 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="អាសយដ្ឋាន"
                     name="address"
-                    value={form.address}
+                    value={form.address ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -974,7 +1081,7 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="Google Maps URL"
                     name="map_url"
-                    value={form.map_url}
+                    value={form.map_url ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -985,7 +1092,7 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="លេខទូរស័ព្ទ"
                     name="phone"
-                    value={form.phone}
+                    value={form.phone ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -998,7 +1105,7 @@ export default function EditWeddingProject() {
                     rows={3}
                     label="សារអញ្ជើញភ្ញៀវ"
                     name="message"
-                    value={form.message}
+                    value={form.message ?? ""}
                     onChange={handleChange}
                     sx={fieldStyle}
                   />
@@ -1014,135 +1121,139 @@ export default function EditWeddingProject() {
               </SectionTitle>
 
               <Stack spacing={2} sx={{ mb: 2 }}>
-                {events.map((item, index) => (
-                  <Card
-                    key={index}
-                    sx={{
-                      background: COLORS.cream,
-                      border: `1px solid ${COLORS.border}`,
-                      borderRadius: 2,
-                      boxShadow: "none",
-                    }}
-                  >
-                    <CardContent sx={{ p: { xs: 2, md: 3 } }}>
-                      <Stack
-                        direction="row"
-                        justifyContent="space-between"
-                        alignItems="center"
-                        sx={{ mb: 2 }}
-                      >
-                        <Typography
-                          fontWeight={800}
-                          color={COLORS.burgundy}
+                {(Array.isArray(events) ? events : []).map(
+                  (item, index) => (
+                    <Card
+                      key={index}
+                      sx={{
+                        background: COLORS.cream,
+                        border: `1px solid ${COLORS.border}`,
+                        borderRadius: 2,
+                        boxShadow: "none",
+                      }}
+                    >
+                      <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+                        <Stack
+                          direction="row"
+                          justifyContent="space-between"
+                          alignItems="center"
+                          sx={{ mb: 2 }}
                         >
-                          កម្មវិធីទី {index + 1}
-                        </Typography>
-
-                        {events.length > 1 && (
-                          <Button
-                            color="error"
-                            startIcon={<Delete />}
-                            onClick={() => handleRemoveEvent(index)}
-                            sx={{
-                              textTransform: "none",
-                              fontWeight: 700,
-                            }}
+                          <Typography
+                            fontWeight={800}
+                            color={COLORS.burgundy}
                           >
-                            លុប
-                          </Button>
-                        )}
-                      </Stack>
+                            កម្មវិធីទី {index + 1}
+                          </Typography>
 
-                      <Grid container spacing={2}>
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="ឈ្មោះកម្មវិធី"
-                            value={item.title}
-                            onChange={(e) =>
-                              handleEventChange(
-                                index,
-                                "title",
-                                e.target.value
-                              )
-                            }
-                            sx={fieldStyle}
-                          />
-                        </Grid>
+                          {events.length > 1 && (
+                            <Button
+                              color="error"
+                              startIcon={<Delete />}
+                              onClick={() =>
+                                handleRemoveEvent(index)
+                              }
+                              sx={{
+                                textTransform: "none",
+                                fontWeight: 700,
+                              }}
+                            >
+                              លុប
+                            </Button>
+                          )}
+                        </Stack>
 
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            type="date"
-                            label="ថ្ងៃកម្មវិធី"
-                            value={item.event_date || ""}
-                            onChange={(e) =>
-                              handleEventChange(
-                                index,
-                                "event_date",
-                                e.target.value
-                              )
-                            }
-                            InputLabelProps={{ shrink: true }}
-                            sx={fieldStyle}
-                          />
-                        </Grid>
+                        <Grid container spacing={2}>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="ឈ្មោះកម្មវិធី"
+                              value={item.title ?? ""}
+                              onChange={(e) =>
+                                handleEventChange(
+                                  index,
+                                  "title",
+                                  e.target.value
+                                )
+                              }
+                              sx={fieldStyle}
+                            />
+                          </Grid>
 
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            type="time"
-                            label="ម៉ោង"
-                            value={item.time || ""}
-                            onChange={(e) =>
-                              handleEventChange(
-                                index,
-                                "time",
-                                e.target.value
-                              )
-                            }
-                            InputLabelProps={{ shrink: true }}
-                            sx={fieldStyle}
-                          />
-                        </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              type="date"
+                              label="ថ្ងៃកម្មវិធី"
+                              value={item.event_date ?? ""}
+                              onChange={(e) =>
+                                handleEventChange(
+                                  index,
+                                  "event_date",
+                                  e.target.value
+                                )
+                              }
+                              InputLabelProps={{ shrink: true }}
+                              sx={fieldStyle}
+                            />
+                          </Grid>
 
-                        <Grid item xs={12} md={6}>
-                          <TextField
-                            fullWidth
-                            label="ទីតាំង"
-                            value={item.location || ""}
-                            onChange={(e) =>
-                              handleEventChange(
-                                index,
-                                "location",
-                                e.target.value
-                              )
-                            }
-                            sx={fieldStyle}
-                          />
-                        </Grid>
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              type="time"
+                              label="ម៉ោង"
+                              value={item.time ?? ""}
+                              onChange={(e) =>
+                                handleEventChange(
+                                  index,
+                                  "time",
+                                  e.target.value
+                                )
+                              }
+                              InputLabelProps={{ shrink: true }}
+                              sx={fieldStyle}
+                            />
+                          </Grid>
 
-                        <Grid item xs={12}>
-                          <TextField
-                            fullWidth
-                            multiline
-                            rows={2}
-                            label="ការពិពណ៌នា"
-                            value={item.description || ""}
-                            onChange={(e) =>
-                              handleEventChange(
-                                index,
-                                "description",
-                                e.target.value
-                              )
-                            }
-                            sx={fieldStyle}
-                          />
+                          <Grid item xs={12} md={6}>
+                            <TextField
+                              fullWidth
+                              label="ទីតាំង"
+                              value={item.location ?? ""}
+                              onChange={(e) =>
+                                handleEventChange(
+                                  index,
+                                  "location",
+                                  e.target.value
+                                )
+                              }
+                              sx={fieldStyle}
+                            />
+                          </Grid>
+
+                          <Grid item xs={12}>
+                            <TextField
+                              fullWidth
+                              multiline
+                              rows={2}
+                              label="ការពិពណ៌នា"
+                              value={item.description ?? ""}
+                              onChange={(e) =>
+                                handleEventChange(
+                                  index,
+                                  "description",
+                                  e.target.value
+                                )
+                              }
+                              sx={fieldStyle}
+                            />
+                          </Grid>
                         </Grid>
-                      </Grid>
-                    </CardContent>
-                  </Card>
-                ))}
+                      </CardContent>
+                    </Card>
+                  )
+                )}
               </Stack>
 
               <Button
@@ -1175,7 +1286,7 @@ export default function EditWeddingProject() {
                       fullWidth
                       label={label}
                       name={name}
-                      value={form[name] || ""}
+                      value={form[name] ?? ""}
                       onChange={handleChange}
                       sx={fieldStyle}
                     />
@@ -1189,11 +1300,11 @@ export default function EditWeddingProject() {
                     sx={{ mb: 1 }}
                   >
                     Video / Overlay Opacity:{" "}
-                    {Number(form.video_opacity).toFixed(2)}
+                    {Number(form.video_opacity ?? 0).toFixed(2)}
                   </Typography>
 
                   <Slider
-                    value={Number(form.video_opacity)}
+                    value={Number(form.video_opacity ?? 0.25)}
                     min={0}
                     max={1}
                     step={0.05}
@@ -1219,7 +1330,7 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="Background Position"
                     name="background_position"
-                    value={form.background_position}
+                    value={form.background_position ?? "center"}
                     onChange={handleChange}
                     sx={fieldStyle}
                   >
@@ -1248,12 +1359,21 @@ export default function EditWeddingProject() {
                     select
                     fullWidth
                     label="Flower Animation"
-                    value={form.flower_enabled ? "true" : "false"}
+                    value={
+                      form.flower_enabled ? "true" : "false"
+                    }
                     onChange={(e) => {
                       const enabled = e.target.value === "true";
 
-                      handleBooleanChange("flower_enabled", enabled);
-                      handleBooleanChange("flower_animation", enabled);
+                      handleBooleanChange(
+                        "flower_enabled",
+                        enabled
+                      );
+
+                      handleBooleanChange(
+                        "flower_animation",
+                        enabled
+                      );
                     }}
                     sx={fieldStyle}
                   >
@@ -1267,12 +1387,15 @@ export default function EditWeddingProject() {
                     fullWidth
                     type="number"
                     label="Flower Count"
-                    value={form.flower_count}
+                    value={form.flower_count ?? 20}
                     inputProps={{ min: 0, max: 100 }}
                     onChange={(e) => {
                       const count = Math.max(
                         0,
-                        Math.min(100, Number(e.target.value) || 0)
+                        Math.min(
+                          100,
+                          Number(e.target.value) || 0
+                        )
                       );
 
                       setForm((previous) => ({
@@ -1290,7 +1413,7 @@ export default function EditWeddingProject() {
                     fullWidth
                     type="color"
                     label="Flower Color"
-                    value={form.flower_color}
+                    value={form.flower_color ?? "#D4AF37"}
                     onChange={handleChange}
                     name="flower_color"
                     InputLabelProps={{ shrink: true }}
@@ -1320,7 +1443,7 @@ export default function EditWeddingProject() {
                       type="color"
                       label={label}
                       name={name}
-                      value={form[name]}
+                      value={form[name] ?? "#000000"}
                       onChange={handleChange}
                       InputLabelProps={{ shrink: true }}
                       sx={fieldStyle}
@@ -1334,13 +1457,20 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="Font Family"
                     name="font_family"
-                    value={form.font_family}
+                    value={form.font_family ?? "Battambang"}
                     onChange={handleChange}
                     sx={fieldStyle}
                   >
-                    <MenuItem value="Battambang">Battambang</MenuItem>
+                    <MenuItem value="Battambang">
+                      Battambang
+                    </MenuItem>
+
                     <MenuItem value="Moul">Moul</MenuItem>
-                    <MenuItem value="Kantumruy Pro">Kantumruy Pro</MenuItem>
+
+                    <MenuItem value="Kantumruy Pro">
+                      Kantumruy Pro
+                    </MenuItem>
+
                     <MenuItem value="Playfair Display">
                       Playfair Display
                     </MenuItem>
@@ -1353,16 +1483,18 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="Invitation Design"
                     name="design"
-                    value={form.design}
+                    value={form.design ?? "floral3d"}
                     onChange={handleChange}
                     sx={fieldStyle}
                   >
                     <MenuItem value="floral3d">
                       Khmer Royal Floral 3D
                     </MenuItem>
+
                     <MenuItem value="royal">
                       Khmer Royal Luxury
                     </MenuItem>
+
                     <MenuItem value="classic">
                       Khmer Classic
                     </MenuItem>
@@ -1375,12 +1507,14 @@ export default function EditWeddingProject() {
                     fullWidth
                     label="Project Status"
                     name="status"
-                    value={form.status}
+                    value={form.status ?? "draft"}
                     onChange={handleChange}
                     sx={fieldStyle}
                   >
                     <MenuItem value="draft">Draft</MenuItem>
-                    <MenuItem value="published">Published</MenuItem>
+                    <MenuItem value="published">
+                      Published
+                    </MenuItem>
                   </TextField>
                 </Grid>
               </Grid>
@@ -1414,7 +1548,10 @@ export default function EditWeddingProject() {
                   disabled={saving}
                   startIcon={
                     saving ? (
-                      <CircularProgress size={18} color="inherit" />
+                      <CircularProgress
+                        size={18}
+                        color="inherit"
+                      />
                     ) : (
                       <Save />
                     )
@@ -1456,7 +1593,9 @@ export default function EditWeddingProject() {
               គ្រប់គ្រងរូបភាពសម្រាប់ Wedding Invitation របស់ Project នេះ។
             </Typography>
 
-            <ProjectImageManager projectId={project?.id || id} />
+            <ProjectImageManager
+              projectId={project?.id || id}
+            />
           </Paper>
         </Paper>
 

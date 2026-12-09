@@ -1,36 +1,89 @@
 
 import React from "react";
+
 import {
   BrowserRouter,
   Routes,
   Route,
   Navigate,
+  useParams,
 } from "react-router-dom";
+
+// =====================================================
+// PUBLIC PAGES
+// =====================================================
 
 import Home from "./pages/Home";
 import PublicWedding from "./pages/PublicWedding";
+
+// =====================================================
+// ADMIN PAGES
+// =====================================================
 
 import AdminLogin from "./admin/AdminLogin";
 import AdminDashboard from "./admin/AdminDashboard";
 import Projects from "./admin/Projects";
 import CreateWeddingProject from "./admin/CreateProject";
 import EditWeddingProject from "./admin/EditWeddingProject";
-import ProtectedRoute from "./components/ProtectedRoute";
 import GuestManagement from "./admin/GuestManagement";
+import ProjectMediaManager from "./admin/ProjectMediaManager";
+
+// =====================================================
+// COMPONENTS
+// =====================================================
+
+import ProtectedRoute from "./components/ProtectedRoute";
+
+// =====================================================
+// PROJECT MEDIA PAGE
+// =====================================================
+
+function ProjectMediaPage() {
+  const { id } = useParams();
+
+  return (
+    <ProjectMediaManager projectId={id} />
+  );
+}
+
+// =====================================================
+// MAIN APP
+// =====================================================
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public pages */}
-        <Route path="/" element={<Home />} />
-        <Route path="/w/:slug" element={<PublicWedding />} />
 
-        {/* Admin login */}
-        <Route path="/admin/login" element={<AdminLogin />} />
+        {/* ========================================= */}
+        {/* PUBLIC PAGES */}
+        {/* ========================================= */}
 
-        {/* Protected admin pages */}
+        <Route
+          path="/"
+          element={<Home />}
+        />
+
+        <Route
+          path="/w/:slug"
+          element={<PublicWedding />}
+        />
+
+        {/* ========================================= */}
+        {/* ADMIN LOGIN */}
+        {/* ========================================= */}
+
+        <Route
+          path="/admin/login"
+          element={<AdminLogin />}
+        />
+
+        {/* ========================================= */}
+        {/* PROTECTED ADMIN PAGES */}
+        {/* ========================================= */}
+
         <Route element={<ProtectedRoute />}>
+
           <Route
             path="/admin/dashboard"
             element={<AdminDashboard />}
@@ -55,13 +108,25 @@ export default function App() {
             path="/admin/projects/:projectId/guests"
             element={<GuestManagement />}
           />
+
+          {/* COUPLE MEDIA MANAGEMENT */}
+
+          <Route
+            path="/admin/projects/:id/media"
+            element={<ProjectMediaPage />}
+          />
+
         </Route>
 
-        {/* Unknown URL */}
+        {/* ========================================= */}
+        {/* UNKNOWN URL */}
+        {/* ========================================= */}
+
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
+
       </Routes>
     </BrowserRouter>
   );

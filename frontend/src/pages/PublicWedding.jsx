@@ -1,529 +1,960 @@
 
-import React, { useEffect, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import {
   useParams,
-  Link as RouterLink,
+  useSearchParams,
 } from "react-router-dom";
 
 import {
+  Alert,
   Box,
-  Typography,
   Button,
   CircularProgress,
-  Alert,
+  Container,
+  Typography,
 } from "@mui/material";
 
-import api from "../api";
+import api, {
+  isCanceledError,
+  isTimeoutError,
+} from "../api";
 
 import KhmerRoyalFloral3D from "../templates/KhmerRoyalFloral3D";
 
 // =========================================================
-// HELPERS
+// 1. BASIC HELPERS
 // =========================================================
 
-// Safely extract project data from different API formats.
-const extractProjectData = (responseData) => {
-  if (!responseData || typeof responseData !== "object") {
-    return null;
+const firstValue = (...values) => {
+  for (const value of values) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      String(value).trim() !== ""
+    ) {
+      return value;
+    }
+  }
+
+  return "";
+};
+
+const getObject = (...values) => {
+  for (const value of values) {
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value)
+    ) {
+      return value;
+    }
+  }
+
+  return {};
+};
+
+const getArray = (...values) => {
+  for (const value of values) {
+    if (
+      Array.isArray(value) &&
+      value.length > 0
+    ) {
+      return value;
+    }
+  }
+
+  return [];
+};
+
+const hasProjectIdentity = (value) => {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return false;
   }
 
   return (
-    responseData.project ||
-    responseData.data?.project ||
-    responseData.data ||
-    responseData
+    value.id != null ||
+    value.wedding_id != null ||
+    value.project_id != null ||
+    Boolean(value.slug)
   );
 };
 
-// Normalize gallery image URL.
-const normalizeImage = (image) => {
-  if (!image) return null;
+// =========================================================
+// 2. MEDIA NORMALIZATION
+// =========================================================
 
-  if (typeof image === "string") {
-    return {
-      image_url: image,
-      url: image,
-    };
+const normalizeMedia = (value) => {
+  if (!value) return "";
+
+  if (typeof value === "string") {
+    return value.trim();
   }
 
-  if (typeof image !== "object") {
-    return null;
+  if (typeof value === "object") {
+    return firstValue(
+      value.url,
+      value.secure_url,
+      value.image_url,
+      value.video_url,
+      value.src,
+      value.file_url,
+      value.public_url,
+      value.path
+    );
   }
 
-  const imageUrl =
-    image.image_url ||
-    image.url ||
-    image.src ||
-    image.file_url ||
-    image.path ||
-    image.public_url ||
-    "";
+  return "";
+};
 
-  if (!imageUrl) return null;
+// =========================================================
+// 3. PROJECT RESPONSE EXTRACTION
+// =========================================================
 
-  return {
-    ...image,
-    image_url: imageUrl,
-    url: imageUrl,
+const extractProject = (responseData) => {
+  if (
+    !responseData ||
+    typeof responseData !== "object" ||
+    Array.isArray(responseData)
+  ) {
+    return {};
+  }
+
+  const root = responseData;
+
+  const data = getObject(root.data);
+  const result = getObject(root.result);
+
+  const candidates = [
+    root.project,
+    data.project,
+    result.project,
+
+    root.wedding,
+    data.wedding,
+
+    data,
+    result,
+    root,
+  ];
+
+  for (const candidate of candidates) {
+    if (hasProjectIdentity(candidate)) {
+      return candidate;
+    }
+  }
+
+  return {};
+};
+
+// =========================================================
+// 4. GALLERY HELPERS
+// =========================================================
+
+const getGalleryImageUrl = (image) => {
+  return normalizeMedia(image);
+};
+
+const normalizeGallery = (...sources) => {
+  const result = [];
+  const seen = new Set();
+
+  sources.forEach((source) => {
+    if (!Array.isArray(source)) return;
+
+    source.forEach((image) => {
+      const imageUrl = getGalleryImageUrl(image);
+
+      if (!imageUrl) return;
+
+      const key = imageUrl.trim();
+
+      if (seen.has(key)) return;
+
+      seen.add(key);
+
+      if (typeof image === "string") {
+        result.push({
+          image_url: imageUrl,
+          url: imageUrl,
+        });
+      } else {
+        result.push({
+          ...image,
+          image_url: imageUrl,
+          url: imageUrl,
+        });
+      }
+    });
+  });
+
+  return result;
+};
+
+// =========================================================
+// 5. NORMALIZE PROJECT
+// =========================================================
+
+const normalizeProject = (responseData) => {
+  const raw = extractProject(responseData);
+
+  const projectId =
+    raw.id ??
+    raw.wedding_id ??
+    raw.project_id ??
+    null;
+
+  if (
+    !hasProjectIdentity(raw) ||
+    projectId == null
+  ) {
+    console.error(
+      "[INVALID PROJECT RESPONSE]",
+      {
+        responseData,
+        extractedProject: raw,
+      }
+    );
+
+    throw new Error(
+      "Wedding Project API មិនបានផ្ញើ Project ID ត្រឹមត្រូវទេ។"
+    );
+  }
+
+  // -------------------------------------------------------
+  // SOURCE OBJECTS
+  // -------------------------------------------------------
+
+  const rawWedding = getObject(
+    raw.wedding
+  );
+
+  const rawSettings = getObject(
+    raw.settings
+  );
+
+  const weddingSettings = getObject(
+    raw.wedding_settings
+  );
+
+  const settings = {
+    ...weddingSettings,
+    ...rawSettings,
   };
-};
 
-// Normalize image arrays.
-const normalizeImages = (images) => {
-  if (!Array.isArray(images)) return [];
+  // -------------------------------------------------------
+  // COUPLE MEDIA
+  // -------------------------------------------------------
 
-  return images
-    .map(normalizeImage)
-    .filter(Boolean);
-};
+  const groomImage = normalizeMedia(
+    firstValue(
+      raw.groom_image,
+      rawWedding.groom_image,
+      settings.groom_image,
 
-// Normalize wedding project.
-const normalizeProject = (rawData, fallbackSlug = "") => {
-  const raw = extractProjectData(rawData);
+      raw.groom_photo,
+      rawWedding.groom_photo,
+      settings.groom_photo,
 
-  if (!raw) return null;
-
-  const wedding =
-    raw.wedding ||
-    raw.wedding_settings ||
-    raw.settings?.wedding ||
-    {};
-
-  const settings =
-    raw.settings ||
-    raw.wedding_settings ||
-    wedding ||
-    {};
-
-  const designSettings =
-    raw.designSettings ||
-    raw.design_settings ||
-    raw.design ||
-    settings.design_settings ||
-    settings.design ||
-    {};
-
-  const projectSlug =
-    raw.slug ||
-    raw.project_slug ||
-    raw.wedding_slug ||
-    fallbackSlug;
-
-  const gallery = normalizeImages(
-    raw.gallery ||
-    raw.images ||
-    raw.public_images ||
-    wedding.gallery ||
-    settings.gallery ||
-    []
+      raw.groom_photo_url,
+      rawWedding.groom_photo_url,
+      settings.groom_photo_url
+    )
   );
 
-  const events = Array.isArray(raw.events)
-    ? raw.events
-    : Array.isArray(wedding.events)
-      ? wedding.events
-      : [];
+  const brideImage = normalizeMedia(
+    firstValue(
+      raw.bride_image,
+      rawWedding.bride_image,
+      settings.bride_image,
+
+      raw.bride_photo,
+      rawWedding.bride_photo,
+      settings.bride_photo,
+
+      raw.bride_photo_url,
+      rawWedding.bride_photo_url,
+      settings.bride_photo_url
+    )
+  );
+
+  // Use only couple-specific video fields.
+  const coupleVideo = normalizeMedia(
+    firstValue(
+      raw.couple_video,
+      rawWedding.couple_video,
+      settings.couple_video,
+
+      raw.wedding_video_url,
+      rawWedding.wedding_video_url,
+      settings.wedding_video_url
+    )
+  );
+
+  // -------------------------------------------------------
+  // SHARED WEDDING FIELDS
+  // -------------------------------------------------------
+
+  const sharedFields = [
+    "groom_name",
+    "bride_name",
+    "groom_father",
+    "groom_mother",
+    "bride_father",
+    "bride_mother",
+    "wedding_date",
+    "wedding_time",
+    "venue",
+    "address",
+    "map_url",
+    "phone",
+    "message",
+  ];
+
+  sharedFields.forEach((field) => {
+    const value = firstValue(
+      raw[field],
+      rawWedding[field],
+      settings[field]
+    );
+
+    if (value !== "") {
+      settings[field] = value;
+    }
+  });
+
+  // -------------------------------------------------------
+  // GALLERY
+  // -------------------------------------------------------
+
+  const legacyGallery = getArray(
+    raw.gallery,
+    rawWedding.gallery,
+    settings.gallery
+  );
+
+  const projectImages = getArray(
+    raw.images,
+    raw.project_images,
+
+    rawWedding.images,
+    rawWedding.project_images,
+
+    settings.images,
+    settings.project_images
+  );
+
+  const gallery = normalizeGallery(
+    legacyGallery,
+    projectImages
+  );
+
+  // -------------------------------------------------------
+  // EVENTS
+  // -------------------------------------------------------
+
+  const events = getArray(
+    raw.events,
+    rawWedding.events,
+    settings.events
+  );
+
+  // -------------------------------------------------------
+  // DESIGN SETTINGS
+  // -------------------------------------------------------
+
+  const designSettings = getObject(
+    raw.designSettings,
+    raw.design_settings,
+    raw.invitation_design,
+
+    rawWedding.designSettings,
+    rawWedding.design_settings,
+
+    settings.designSettings,
+    settings.design_settings,
+    settings.invitation_design
+  );
+
+  // -------------------------------------------------------
+  // NORMALIZED SETTINGS
+  // -------------------------------------------------------
+
+  const normalizedSettings = {
+    ...settings,
+
+    groom_image: groomImage,
+    bride_image: brideImage,
+    couple_video: coupleVideo,
+
+    gallery,
+    images: gallery,
+  };
+
+  // -------------------------------------------------------
+  // NORMALIZED WEDDING
+  // -------------------------------------------------------
+
+  const wedding = {
+    ...raw,
+    ...rawWedding,
+    ...normalizedSettings,
+
+    groom_image: groomImage,
+    bride_image: brideImage,
+    couple_video: coupleVideo,
+
+    gallery,
+    images: gallery,
+
+    settings: normalizedSettings,
+  };
+
+  // -------------------------------------------------------
+  // FINAL PROJECT
+  // -------------------------------------------------------
 
   return {
     ...raw,
 
-    id: raw.id || raw.project_id || raw.wedding_id || null,
+    id: projectId,
 
-    slug: projectSlug,
+    slug: firstValue(
+      raw.slug,
+      raw.project_slug,
+      raw.wedding_slug
+    ),
 
-    status:
-      raw.status ||
-      raw.project_status ||
-      raw.publish_status ||
-      "",
+    settings: normalizedSettings,
 
-    wedding: {
-      ...wedding,
-      ...settings,
-
-      gallery,
-      images: gallery,
-    },
-
-    settings: {
-      ...settings,
-      ...wedding,
-
-      gallery,
-      images: gallery,
-    },
-
-    designSettings,
+    wedding,
 
     events,
 
     gallery,
 
     images: gallery,
+
+    designSettings,
   };
 };
 
 // =========================================================
-// FETCH PUBLIC PROJECT IMAGES
+// 6. GUEST RESPONSE EXTRACTION
 // =========================================================
 
-const fetchProjectImages = async (projectId) => {
-  if (!projectId) return [];
+const extractGuest = (responseData) => {
+  if (
+    !responseData ||
+    typeof responseData !== "object" ||
+    Array.isArray(responseData)
+  ) {
+    return null;
+  }
 
-  const response = await api.get(
-    `/projects/${encodeURIComponent(projectId)}/public-images`
+  const root = responseData;
+
+  const data = getObject(root.data);
+  const result = getObject(root.result);
+
+  const guest = getObject(
+    root.guest,
+    root.invitation_guest,
+
+    data.guest,
+    data.invitation_guest,
+
+    result.guest,
+    result.invitation_guest,
+
+    // Some APIs return the guest object directly.
+    data,
+    result,
+    root
   );
 
-  const payload = response.data || {};
+  // Avoid treating unrelated API response objects as guests.
+  const hasGuestIdentity = Boolean(
+    guest.name ||
+    guest.guest_name ||
+    guest.full_name ||
+    guest.invitation_token ||
+    guest.token ||
+    guest.invitation_title
+  );
 
-  const images =
-    Array.isArray(payload)
-      ? payload
-      : payload.images ||
-        payload.public_images ||
-        payload.gallery ||
-        payload.data?.images ||
-        payload.data?.public_images ||
-        [];
-
-  return normalizeImages(images);
+  return hasGuestIdentity ? guest : null;
 };
 
 // =========================================================
-// MERGE PROJECT IMAGES
+// 7. ERROR MESSAGE
 // =========================================================
 
-const mergeProjectImages = (project, apiImages = []) => {
-  const existingImages = normalizeImages([
-    ...(project.gallery || []),
-    ...(project.images || []),
-  ]);
+const getErrorMessage = (error) => {
+  const statusCode = error?.response?.status;
 
-  const additionalImages = normalizeImages(apiImages);
+  if (isCanceledError(error)) {
+    return "";
+  }
 
-  // Remove duplicate image URLs.
-  const imageMap = new Map();
+  if (isTimeoutError(error)) {
+    return "Server ឆ្លើយតបយឺតពេក។ សូមព្យាយាមម្ដងទៀត។";
+  }
 
-  [...existingImages, ...additionalImages].forEach((image) => {
-    const url = image.image_url || image.url;
+  if (statusCode === 404) {
+    return "រកមិនឃើញ Wedding Invitation នេះទេ ឬ Project មិនទាន់បាន Publish។";
+  }
 
-    if (url && !imageMap.has(url)) {
-      imageMap.set(url, image);
-    }
-  });
+  if (statusCode === 401) {
+    return "មិនអាចផ្ទៀងផ្ទាត់ការចូលប្រើប្រាស់បានទេ។";
+  }
 
-  const finalGallery = Array.from(imageMap.values());
+  if (statusCode === 403) {
+    return "អ្នកមិនមានសិទ្ធិចូលមើល Invitation នេះទេ។";
+  }
 
-  return {
-    ...project,
+  if (statusCode >= 500) {
+    return "មានបញ្ហានៅលើ Backend Server។";
+  }
 
-    gallery: finalGallery,
+  if (error?.response) {
+    return (
+      error.response.data?.detail ||
+      error.response.data?.message ||
+      `មានបញ្ហា HTTP ${statusCode}`
+    );
+  }
 
-    images: finalGallery,
+  if (error?.request) {
+    return "មិនទទួលបានការឆ្លើយតបពី Server ទេ។ សូមពិនិត្យ API URL និង Backend។";
+  }
 
-    wedding: {
-      ...project.wedding,
-      gallery: finalGallery,
-      images: finalGallery,
-    },
-
-    settings: {
-      ...project.settings,
-      gallery: finalGallery,
-      images: finalGallery,
-    },
-  };
+  return (
+    error?.message ||
+    "មិនអាចបើក Wedding Invitation បានទេ។"
+  );
 };
 
 // =========================================================
-// PUBLIC WEDDING PAGE
+// 8. MAIN COMPONENT
 // =========================================================
 
 export default function PublicWedding() {
-  const { slug } = useParams();
+  const params = useParams();
+
+  const [searchParams] = useSearchParams();
+
+  // -------------------------------------------------------
+  // PROJECT SLUG
+  // -------------------------------------------------------
+
+  const slug = useMemo(() => {
+    return (
+      params.slug ||
+      params.weddingSlug ||
+      params.projectSlug ||
+      ""
+    );
+  }, [
+    params.slug,
+    params.weddingSlug,
+    params.projectSlug,
+  ]);
+
+  // -------------------------------------------------------
+  // INVITATION TOKEN
+  // -------------------------------------------------------
+
+  const invitationToken = useMemo(() => {
+    return (
+      params.invitationToken ||
+      params.token ||
+      searchParams.get("invitation_token") ||
+      searchParams.get("invitationToken") ||
+      searchParams.get("token") ||
+      ""
+    );
+  }, [
+    params.invitationToken,
+    params.token,
+    searchParams,
+  ]);
+
+  // -------------------------------------------------------
+  // STATES
+  // -------------------------------------------------------
 
   const [project, setProject] = useState(null);
 
   const [guest, setGuest] = useState(null);
 
-  const [invitationToken, setInvitationToken] = useState("");
-
   const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState("");
 
+  const [retryKey, setRetryKey] = useState(0);
+
   // =======================================================
-  // FETCH PUBLIC WEDDING PROJECT + PERSONAL INVITATION
+  // 9. LOAD PUBLIC PROJECT AND GUEST
   // =======================================================
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchWedding = async () => {
+  const loadProject = useCallback(
+    async (signal) => {
       if (!slug) {
-        setError("មិនមានលេខសម្គាល់ធៀបអញ្ជើញទេ។");
+        setProject(null);
+        setGuest(null);
         setLoading(false);
+
+        setError(
+          "Wedding URL មិនត្រឹមត្រូវទេ។"
+        );
+
         return;
       }
 
       try {
         setLoading(true);
         setError("");
+
         setProject(null);
         setGuest(null);
 
         // -------------------------------------------------
-        // 1. READ PERSONAL INVITATION TOKEN
+        // PUBLIC PROJECT API
         // -------------------------------------------------
 
-        const searchParams = new URLSearchParams(
-          window.location.search
+        const endpoint =
+          `/projects/${encodeURIComponent(slug)}`;
+
+        console.log(
+          "[PUBLIC PROJECT REQUEST]",
+          {
+            slug,
+            endpoint,
+          }
         );
-
-        const token = (
-          searchParams.get("token") || ""
-        ).trim();
-
-        if (isMounted) {
-          setInvitationToken(token);
-        }
-
-        // -------------------------------------------------
-        // 2. FETCH PUBLIC WEDDING PROJECT
-        // -------------------------------------------------
 
         const response = await api.get(
-          `/projects/${encodeURIComponent(slug)}`
+          endpoint,
+          {
+            signal,
+            timeout: 180000,
+          }
         );
 
-        if (!isMounted) return;
+        if (signal.aborted) return;
+
+        const responseData = response?.data;
+
+        // -------------------------------------------------
+        // DEBUG RAW RESPONSE
+        // -------------------------------------------------
+
+        console.log(
+          "[PUBLIC PROJECT RAW RESPONSE]",
+          responseData
+        );
+
+        console.log(
+          "[PUBLIC PROJECT RESPONSE KEYS]",
+          responseData &&
+            typeof responseData === "object"
+            ? Object.keys(responseData)
+            : []
+        );
+
+        // -------------------------------------------------
+        // NORMALIZE PROJECT
+        // -------------------------------------------------
 
         const normalizedProject = normalizeProject(
-          response.data,
-          slug
+          responseData
         );
 
-        if (
-          !normalizedProject ||
-          !normalizedProject.slug
-        ) {
-          throw new Error(
-            "មិនអាចរកឃើញទិន្នន័យកម្មវិធីមង្គលការនេះបានទេ។"
-          );
-        }
+        if (signal.aborted) return;
 
         // -------------------------------------------------
-        // 3. VALIDATE PROJECT STATUS
+        // GUEST DATA
         // -------------------------------------------------
 
-        const projectStatus = String(
-          normalizedProject.status || ""
-        )
-          .toLowerCase()
-          .trim();
-
-        if (
-          projectStatus &&
-          !["published", "public", "active"].includes(
-            projectStatus
-          )
-        ) {
-          throw new Error(
-            "កម្មវិធីមង្គលការនេះមិនទាន់បានផ្សព្វផ្សាយជាសាធារណៈទេ។"
-          );
-        }
+        let projectGuest = null;
 
         // -------------------------------------------------
-        // 4. FETCH PERSONAL GUEST INFORMATION
+        // CASE 1: PERSONAL INVITATION WITH TOKEN
         // -------------------------------------------------
 
-        let personalGuest = null;
-
-        if (token) {
+        if (invitationToken) {
           try {
-            const guestResponse = await api.get(
-              `/guests/public/${encodeURIComponent(slug)}/${encodeURIComponent(token)}`
+            const guestEndpoint =
+              `/guests/public/${encodeURIComponent(slug)}/${encodeURIComponent(invitationToken)}`;
+
+            console.log(
+              "[PUBLIC GUEST REQUEST]",
+              {
+                slug,
+                guestEndpoint,
+              }
             );
 
-            if (!isMounted) return;
+            const guestResponse = await api.get(
+              guestEndpoint,
+              {
+                signal,
+                timeout: 180000,
+              }
+            );
 
-            const guestPayload = guestResponse.data || {};
+            if (signal.aborted) return;
 
-            personalGuest =
-              guestPayload.guest ||
-              guestPayload.data?.guest ||
-              guestPayload.data ||
-              guestPayload;
+            console.log(
+              "[PUBLIC GUEST RAW RESPONSE]",
+              guestResponse?.data
+            );
 
-            if (
-              !personalGuest ||
-              !(
-                personalGuest.name ||
-                personalGuest.guest_name
-              )
-            ) {
-              throw new Error(
-                "មិនអាចរកឃើញព័ត៌មានភ្ញៀវក្នុងធៀបអញ្ជើញនេះទេ។"
-              );
-            }
+            projectGuest = extractGuest(
+              guestResponse?.data
+            );
 
-            // Verify wedding slug.
-            if (
-              guestPayload.wedding_slug &&
-              String(guestPayload.wedding_slug) !== String(slug)
-            ) {
-              throw new Error(
-                "តំណភ្ជាប់ធៀបអញ្ជើញនេះមិនត្រឹមត្រូវទេ។"
-              );
-            }
+            console.log(
+              "[PUBLIC GUEST SUCCESS]",
+              {
+                guest: projectGuest,
+                name:
+                  projectGuest?.name ||
+                  projectGuest?.guest_name ||
+                  projectGuest?.full_name,
 
-            // Verify wedding ID.
-            if (
-              guestPayload.wedding_id &&
-              normalizedProject.id &&
-              Number(guestPayload.wedding_id) !==
-                Number(normalizedProject.id)
-            ) {
-              throw new Error(
-                "ធៀបអញ្ជើញនេះមិនត្រូវនឹងកម្មវិធីមង្គលការទេ។"
-              );
-            }
+                invitation_title:
+                  projectGuest?.invitation_title,
+
+                token:
+                  projectGuest?.invitation_token ||
+                  projectGuest?.token,
+              }
+            );
 
           } catch (guestError) {
-            console.error(
-              "[PublicWedding] Guest lookup error:",
-              guestError
-            );
-
-            if (!isMounted) return;
-
-            const statusCode = guestError.response?.status;
-
-            if (statusCode === 404) {
-              throw new Error(
-                "តំណភ្ជាប់ធៀបអញ្ជើញនេះមិនត្រឹមត្រូវ ឬមិនមានទៀតទេ។"
-              );
+            if (
+              isCanceledError(guestError) ||
+              signal.aborted
+            ) {
+              return;
             }
 
-            throw new Error(
-              guestError.response?.data?.detail ||
-              guestError.message ||
-              "មិនអាចផ្ទៀងផ្ទាត់ព័ត៌មានភ្ញៀវបានទេ។"
+            console.error(
+              "[PUBLIC GUEST ERROR]",
+              {
+                message: guestError?.message,
+                code: guestError?.code,
+                status:
+                  guestError?.response?.status,
+                response:
+                  guestError?.response?.data,
+                url:
+                  guestError?.config?.url,
+                baseURL:
+                  guestError?.config?.baseURL,
+              }
             );
+
+            // Guest error should not block the
+            // public wedding project.
+            projectGuest = null;
           }
         }
 
         // -------------------------------------------------
-        // 5. FETCH PROJECT GALLERY IMAGES
+        // CASE 2: GUEST EMBEDDED IN PROJECT RESPONSE
         // -------------------------------------------------
 
-        let finalProject = normalizedProject;
-
-        if (normalizedProject.id) {
-          try {
-            const apiImages = await fetchProjectImages(
-              normalizedProject.id
-            );
-
-            if (!isMounted) return;
-
-            finalProject = mergeProjectImages(
-              normalizedProject,
-              apiImages
-            );
-
-          } catch (imageError) {
-            console.warn(
-              "[PublicWedding] Could not fetch public images:",
-              imageError
-            );
-
-            finalProject = mergeProjectImages(
-              normalizedProject,
-              []
-            );
-          }
-
-        } else {
-          finalProject = mergeProjectImages(
-            normalizedProject,
-            []
+        if (!projectGuest) {
+          const responseRoot = getObject(
+            responseData
           );
+
+          const responseDataRoot = getObject(
+            responseRoot.data,
+            responseRoot.result
+          );
+
+          const rawProject = extractProject(
+            responseData
+          );
+
+          const embeddedGuest = getObject(
+            responseRoot.guest,
+            responseRoot.invitation_guest,
+
+            responseDataRoot.guest,
+            responseDataRoot.invitation_guest,
+
+            rawProject.guest,
+            rawProject.invitation_guest
+          );
+
+          if (
+            Object.keys(embeddedGuest).length > 0
+          ) {
+            projectGuest = embeddedGuest;
+          }
         }
 
+        if (signal.aborted) return;
+
         // -------------------------------------------------
-        // 6. SAVE PROJECT AND GUEST
+        // SET PROJECT AND GUEST
         // -------------------------------------------------
 
-        if (!isMounted) return;
+        setProject(normalizedProject);
 
-        console.info(
-          "[PublicWedding] Project:",
-          finalProject.id,
-          finalProject.slug
+        setGuest(projectGuest);
+
+        // -------------------------------------------------
+        // SUCCESS LOGS
+        // -------------------------------------------------
+
+        console.log(
+          "[PUBLIC WEDDING SUCCESS]",
+          {
+            id: normalizedProject.id,
+            slug: normalizedProject.slug,
+          }
         );
 
-        console.info(
-          "[PublicWedding] Gallery count:",
-          finalProject.gallery.length
+        console.log(
+          "[PUBLIC FINAL GUEST]",
+          projectGuest
         );
 
-        console.info(
-          "[PublicWedding] Personal invitation:",
-          Boolean(personalGuest)
+        console.log(
+          "[PUBLIC GUEST DISPLAY DATA]",
+          {
+            title:
+              projectGuest?.invitation_title || "",
+
+            name:
+              projectGuest?.name ||
+              projectGuest?.guest_name ||
+              projectGuest?.full_name ||
+              "",
+
+            fullName: [
+              projectGuest?.invitation_title,
+              projectGuest?.name ||
+                projectGuest?.guest_name ||
+                projectGuest?.full_name,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          }
         );
 
-        setProject(finalProject);
+        console.log(
+          "[PUBLIC WEDDING MEDIA]",
+          {
+            groom_image:
+              normalizedProject.settings.groom_image,
 
-        setGuest(personalGuest);
+            bride_image:
+              normalizedProject.settings.bride_image,
+
+            couple_video:
+              normalizedProject.settings.couple_video,
+          }
+        );
+
+        console.log(
+          "[PUBLIC WEDDING GALLERY]",
+          {
+            total:
+              normalizedProject.gallery.length,
+
+            images:
+              normalizedProject.gallery,
+          }
+        );
+
+        console.log(
+          "[PUBLIC WEDDING EVENTS]",
+          normalizedProject.events
+        );
 
       } catch (err) {
+        if (
+          isCanceledError(err) ||
+          signal.aborted
+        ) {
+          return;
+        }
+
         console.error(
-          "[PublicWedding] Error:",
-          err
+          "[PUBLIC WEDDING ERROR]",
+          {
+            message: err?.message,
+            code: err?.code,
+            status: err?.response?.status,
+            response: err?.response?.data,
+            url: err?.config?.url,
+            baseURL: err?.config?.baseURL,
+            error: err,
+          }
         );
 
-        if (!isMounted) return;
-
-        const statusCode = err.response?.status;
-
-        let serverMessage =
-          err.response?.data?.detail ||
-          err.response?.data?.message ||
-          err.message;
-
-        if (statusCode === 404) {
-          serverMessage =
-            "រកមិនឃើញធៀបអញ្ជើញនេះទេ ឬកម្មវិធីមង្គលការនេះមិនទាន់បានផ្សព្វផ្សាយ។";
-        }
-
-        if (statusCode === 403) {
-          serverMessage =
-            "អ្នកមិនមានសិទ្ធិចូលមើលធៀបអញ្ជើញនេះទេ។";
-        }
+        setProject(null);
+        setGuest(null);
 
         setError(
-          serverMessage ||
-          "មានបញ្ហាក្នុងការទាញយកទិន្នន័យធៀបអញ្ជើញ។"
+          getErrorMessage(err)
         );
 
       } finally {
-        if (isMounted) {
+        if (!signal.aborted) {
           setLoading(false);
         }
       }
-    };
-
-    fetchWedding();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [slug]);
+    },
+    [
+      slug,
+      invitationToken,
+    ]
+  );
 
   // =======================================================
-  // LOADING SCREEN
+  // 10. LOAD EFFECT
+  // =======================================================
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    loadProject(controller.signal);
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    loadProject,
+    retryKey,
+  ]);
+
+  // =======================================================
+  // 11. RETRY
+  // =======================================================
+
+  const handleRetry = () => {
+    setRetryKey((previous) => previous + 1);
+  };
+
+  // =======================================================
+  // 12. LOADING SCREEN
   // =======================================================
 
   if (loading) {
@@ -531,23 +962,20 @@ export default function PublicWedding() {
       <Box
         sx={{
           minHeight: "100vh",
-          width: "100%",
           display: "flex",
-          flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
+          flexDirection: "column",
           gap: 2,
 
           background:
-            "linear-gradient(135deg, #190D18 0%, #38202F 50%, #190D18 100%)",
+            "linear-gradient(135deg, #21121f, #4b1729)",
 
           color: "#D4AF37",
-          textAlign: "center",
-          p: 3,
         }}
       >
         <CircularProgress
-          size={52}
+          size={55}
           thickness={3}
           sx={{
             color: "#D4AF37",
@@ -557,32 +985,28 @@ export default function PublicWedding() {
         <Typography
           sx={{
             fontFamily: "Battambang, sans-serif",
-            fontSize: {
-              xs: "15px",
-              md: "18px",
-            },
-            color: "#FFF4EA",
+            fontSize: 16,
+            color: "#F5D98B",
           }}
         >
-          សូមមេត្តារង់ចាំ...
+          កំពុងរៀបចំ Wedding Invitation...
         </Typography>
 
         <Typography
           sx={{
-            fontFamily: "Battambang, sans-serif",
-            fontSize: 12,
-            color: "#D4AF37",
-            opacity: 0.8,
+            fontFamily: "Playfair Display, serif",
+            fontSize: 13,
+            color: "rgba(255,255,255,0.65)",
           }}
         >
-          កំពុងរៀបចំធៀបអញ្ជើញអាពាហ៍ពិពាហ៍
+          Please wait...
         </Typography>
       </Box>
     );
   }
 
   // =======================================================
-  // ERROR SCREEN
+  // 13. ERROR SCREEN
   // =======================================================
 
   if (error || !project) {
@@ -593,152 +1017,162 @@ export default function PublicWedding() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          p: 3,
 
           background:
-            "linear-gradient(135deg, #190D18 0%, #38202F 50%, #190D18 100%)",
+            "linear-gradient(135deg, #21121f, #4b1729)",
+
+          px: 2,
         }}
       >
-        <Box
-          sx={{
-            width: "100%",
-            maxWidth: 480,
-
-            p: {
-              xs: 3,
-              md: 4,
-            },
-
-            borderRadius: 3,
-
-            border:
-              "1px solid rgba(212,175,55,0.55)",
-
-            backgroundColor:
-              "rgba(35,17,30,0.92)",
-
-            textAlign: "center",
-
-            boxShadow:
-              "0 15px 50px rgba(0,0,0,0.4)",
-          }}
-        >
-          <Typography
+        <Container maxWidth="sm">
+          <Box
             sx={{
-              fontSize: 42,
-              color: "#D4AF37",
-              mb: 2,
-            }}
-          >
-            ❀
-          </Typography>
+              textAlign: "center",
 
-          <Typography
-            sx={{
-              fontFamily: "Moul, Battambang, sans-serif",
-
-              fontSize: {
-                xs: 17,
-                md: 20,
+              p: {
+                xs: 3,
+                sm: 5,
               },
 
-              color: "#D4AF37",
-              mb: 2,
-            }}
-          >
-            មិនអាចបើកធៀបអញ្ជើញបានទេ
-          </Typography>
+              border:
+                "1px solid rgba(212,175,55,0.45)",
 
-          <Alert
-            severity="warning"
-            sx={{
-              mb: 3,
-              textAlign: "left",
-              fontFamily: "Battambang, sans-serif",
-            }}
-          >
-            {error ||
-              "រកមិនឃើញកម្មវិធីមង្គលការនេះទេ។"}
-          </Alert>
-
-          <Button
-            component={RouterLink}
-            to="/"
-            variant="contained"
-            sx={{
-              px: 4,
-              py: 1.2,
-              borderRadius: 2,
-
-              color: "#190D18",
-
-              fontFamily: "Battambang, sans-serif",
-              fontWeight: 700,
+              borderRadius: 3,
 
               background:
-                "linear-gradient(135deg, #F5D77A, #D4AF37)",
+                "rgba(255,255,255,0.045)",
 
-              "&:hover": {
-                background:
-                  "linear-gradient(135deg, #D4AF37, #F5D77A)",
-              },
+              boxShadow:
+                "0 15px 50px rgba(0,0,0,0.35)",
             }}
           >
-            ត្រឡប់ទៅទំព័រដើម
-          </Button>
-        </Box>
+            <Typography
+              sx={{
+                fontSize: 48,
+                mb: 2,
+              }}
+            >
+              💐
+            </Typography>
+
+            <Typography
+              sx={{
+                fontFamily: "Moul, serif",
+                color: "#D4AF37",
+
+                fontSize: {
+                  xs: 18,
+                  sm: 22,
+                },
+
+                mb: 2,
+              }}
+            >
+              Wedding Invitation
+            </Typography>
+
+            <Alert
+              severity="error"
+              sx={{
+                mb: 3,
+                textAlign: "left",
+                fontFamily: "Battambang, sans-serif",
+              }}
+            >
+              {error ||
+                "មិនមានទិន្នន័យ Wedding Project ទេ។"}
+            </Alert>
+
+            <Button
+              variant="contained"
+              onClick={handleRetry}
+              sx={{
+                background:
+                  "linear-gradient(135deg, #D4AF37, #AA8125)",
+
+                color: "#321321",
+                fontWeight: 700,
+                px: 4,
+                py: 1.2,
+                borderRadius: 2,
+
+                fontFamily: "Battambang, sans-serif",
+
+                "&:hover": {
+                  background:
+                    "linear-gradient(135deg, #E7C65C, #C49A35)",
+                },
+              }}
+            >
+              ព្យាយាមម្ដងទៀត
+            </Button>
+          </Box>
+        </Container>
       </Box>
     );
   }
 
   // =======================================================
-  // PUBLIC WEDDING INVITATION
+  // 14. WEDDING DATA
+  // =======================================================
+
+  const wedding = {
+    ...project.settings,
+    ...project.wedding,
+
+    groom_image:
+      project.settings.groom_image,
+
+    bride_image:
+      project.settings.bride_image,
+
+    couple_video:
+      project.settings.couple_video,
+
+    gallery:
+      project.gallery,
+
+    images:
+      project.images,
+
+    settings:
+      project.settings,
+  };
+
+  // =======================================================
+  // 15. RENDER
   // =======================================================
 
   return (
-    <KhmerRoyalFloral3D
-      key={`${project.id}-${project.slug}-${guest?.id || "public"}`}
-
-      wedding={{
-        ...project.wedding,
-        gallery: project.gallery,
-        images: project.gallery,
+    <Box
+      sx={{
+        minHeight: "100vh",
+        width: "100%",
+        overflow: "hidden",
+        backgroundColor: "#21121f",
       }}
+    >
+      <KhmerRoyalFloral3D
+        wedding={wedding}
+        settings={project.settings}
+        events={project.events}
+        gallery={project.gallery}
+        images={project.images}
+        designSettings={project.designSettings}
 
-      settings={{
-        ...project.settings,
-        gallery: project.gallery,
-        images: project.gallery,
-      }}
+        // Guest information
+        guest={guest}
+        invitationGuest={guest}
 
-      events={project.events || []}
+        // Personal invitation information
+        invitationToken={invitationToken}
+        weddingSlug={project.slug || slug}
+        weddingId={project.id}
 
-      gallery={project.gallery || []}
-
-      images={
-        project.images ||
-        project.gallery ||
-        []
-      }
-
-      designSettings={
-        project.designSettings || {}
-      }
-
-      // Personal guest information.
-      guest={guest}
-
-      invitationGuest={guest}
-
-      // Personal invitation token.
-      invitationToken={invitationToken}
-
-      // Wedding project information.
-      weddingSlug={project.slug}
-
-      weddingId={project.id}
-
-      isPersonalInvitation={Boolean(guest)}
-    />
+        isPersonalInvitation={Boolean(
+          invitationToken && guest
+        )}
+      />
+    </Box>
   );
 }
